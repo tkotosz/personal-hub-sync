@@ -5,7 +5,7 @@ query SyncSources($first: Int = 50, $after: String)
 @mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED gives items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
-      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection fetchAsked
+      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked
       status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
     }
     pageInfo { hasNextPage endCursor }

@@ -57,7 +57,7 @@ services:
       # The events it publishes (personal-hub contract/labels.md); it consumes none. The outside
       # services it talks to directly: the feeds it reads on the web.
       personal-hub.events.publishes: sync.item.received, sync.export.received, sync.notification.requested
-      personal-hub.external: web-feeds, imdb
+      personal-hub.external: web-feeds, imdb, myanimelist
       # Its connections.yaml (public/connections.yaml): the IMDb login, whose cookie connections keeps.
       personal-hub.connections: "true"
       personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
@@ -75,8 +75,8 @@ services:
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
     command: vendor/bin/turnout worker:run
     labels:
-      # The feeds and the IMDb account it fetches on schedule.
-      personal-hub.external: web-feeds, imdb
+      # The feeds, the IMDb account and the MyAnimeList lists it fetches on schedule.
+      personal-hub.external: web-feeds, imdb, myanimelist
     environment:
       <<: *environment
       # A long-running worker exports each span as it ends (batches would wait for the next one).

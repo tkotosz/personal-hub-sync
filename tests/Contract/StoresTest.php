@@ -51,6 +51,7 @@ final class StoresTest extends TestCase
 {
     /** the coded source the migration adds */
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
+    private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
 
     private static ?PDO $pdo = null;
 
@@ -61,7 +62,7 @@ final class StoresTest extends TestCase
             $items = new InMemoryItems();
             $sources = new InMemorySources($items);
             // as the migration adds it
-            $sources->addImdb(new DateTimeImmutable('2026-12-16T00:00:00Z'));
+            $sources->addCoded(new DateTimeImmutable('2026-12-16T00:00:00Z'));
 
             return [$sources, $items];
         }];
@@ -116,7 +117,10 @@ final class StoresTest extends TestCase
             ['ratingsTotal' => 1452, 'watchlistModifiedAt' => '2026-12-01T10:00:00Z'],
             $sources->find($telex->id)?->state,
         );
-        self::assertSame([$telex->id, self::IMDB], array_map(static fn (Source $s): string => $s->id, $sources->all()));
+        self::assertSame(
+            [$telex->id, self::IMDB, self::MYANIMELIST],
+            array_map(static fn (Source $s): string => $s->id, $sources->all()),
+        );
         $imdb = $sources->named(self::sourceName('imdb'));
         self::assertNotNull($imdb);
         self::assertSame(SourceKind::Imdb, $imdb->kind);
@@ -140,10 +144,13 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(3, $page->totalCount);
+        self::assertSame(4, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
-        self::assertSame([$hvg->id, self::IMDB], array_map(static fn ($s) => $s->source->id, $rest->sources));
+        self::assertSame(
+            [$hvg->id, self::IMDB, self::MYANIMELIST],
+            array_map(static fn ($s) => $s->source->id, $rest->sources),
+        );
         self::assertSame(0, $rest->sources[0]->itemCount);
         self::assertNull($rest->sources[0]->newestItemAt);
         self::assertFalse($rest->hasNextPage);

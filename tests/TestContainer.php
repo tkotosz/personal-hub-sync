@@ -12,6 +12,7 @@ use App\Domain\FeedReader;
 use App\Domain\Files;
 use App\Domain\Imdb;
 use App\Domain\Items;
+use App\Domain\MyAnimeList;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Infrastructure\InMemory\InMemoryExports;
@@ -19,6 +20,7 @@ use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemoryMyAnimeList;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\TestClock;
@@ -57,11 +59,12 @@ final class TestContainer
         $sources = new InMemorySources($items);
         $feeds = new InMemoryFeeds();
         $clock = new TestClock();
-        $sources->addImdb($clock->now()->modify('-1 day'));
+        $sources->addCoded($clock->now()->modify('-1 day'));
         $exports = new InMemoryExports();
         $files = new InMemoryFiles();
         $imdb = new InMemoryImdb();
         $notices = new InMemoryNotices();
+        $myAnimeList = new InMemoryMyAnimeList();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -80,6 +83,8 @@ final class TestContainer
             InMemoryImdb::class => $imdb,
             Imdb::class => $imdb,
             InMemoryNotices::class => $notices,
+            InMemoryMyAnimeList::class => $myAnimeList,
+            MyAnimeList::class => $myAnimeList,
             Notices::class => $notices,
             TestClock::class => $clock,
             ClockInterface::class => $clock,

@@ -10,11 +10,14 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use RuntimeException;
 
-/** The source read by what reads its kind (a feed by the feed reader, IMDb by `ReadImdb`). */
+/** The source read by what reads its kind (a feed by the feed reader, IMDb by `ReadImdb`, MyAnimeList by `ReadMyAnimeList`). */
 final readonly class ReadSource
 {
-    public function __construct(private FeedReader $feeds, private ReadImdb $imdb)
-    {
+    public function __construct(
+        private FeedReader $feeds,
+        private ReadImdb $imdb,
+        private ReadMyAnimeList $myAnimeList,
+    ) {
     }
 
     /** @throws RuntimeException a feed source without its URL: a stored source broken */
@@ -26,6 +29,7 @@ final readonly class ReadSource
                 $source->itemLink,
             ),
             SourceKind::Imdb => ($this->imdb)($source),
+            SourceKind::MyAnimeList => ($this->myAnimeList)($source),
         });
     }
 }

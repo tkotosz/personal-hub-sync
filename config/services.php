@@ -10,6 +10,7 @@ use App\Domain\FeedReader;
 use App\Domain\Files;
 use App\Domain\Imdb;
 use App\Domain\Items;
+use App\Domain\MyAnimeList;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Infrastructure\Events\CorrelationIdExtension;
@@ -17,6 +18,7 @@ use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
 use App\Infrastructure\Files\HttpFiles;
 use App\Infrastructure\Imdb\HttpImdb;
+use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
@@ -105,6 +107,17 @@ return [
         static function (int $seconds): void {
             sleep($seconds);
         },
+    ),
+
+    // the owner's public MyAnimeList lists, with the client id of the myanimelist connection
+    MyAnimeList::class => static fn (Container $c): MyAnimeList => new HttpMyAnimeList(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
     ),
     ClockInterface::class => SystemClock::class,
 
