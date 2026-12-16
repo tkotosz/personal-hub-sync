@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\FetchSource\Component;
+
+use App\Application\FetchSource\Data\Read;
+use App\Domain\FeedReader;
+use App\Domain\Source;
+use App\Domain\SourceKind;
+use RuntimeException;
+
+/** The source read by what reads its kind (a feed by the feed reader). */
+final readonly class ReadSource
+{
+    public function __construct(private FeedReader $feeds)
+    {
+    }
+
+    /** @throws RuntimeException a feed source without its URL: a stored source broken */
+    public function __invoke(Source $source): Read
+    {
+        return new Read($source, match ($source->kind) {
+            SourceKind::Feed => $this->feeds->read(
+                $source->feedUrl ?? throw new RuntimeException("The feed source {$source->id} has no URL"),
+            ),
+        });
+    }
+}

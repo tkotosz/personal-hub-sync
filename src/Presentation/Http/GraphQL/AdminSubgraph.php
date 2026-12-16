@@ -4,16 +4,38 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\GraphQL;
 
-use App\Application\ListNotes\Data\NotesQuery;
-use App\Application\ListNotes\ListNotes;
-use App\Application\WriteNote\Data\NewNote;
-use App\Application\WriteNote\WriteNote;
-use App\Domain\InvalidText;
-use App\Domain\Note;
+use App\Application\AddFeed\AddFeed;
+use App\Application\AddFeed\Data\NewFeed;
+use App\Application\ChangeSource\ChangeSource;
+use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\DeleteFeed\DeleteFeed;
+use App\Application\FetchSource\Data\Fetched;
+use App\Application\FetchSource\FetchSource;
+use App\Application\ListItems\Data\ItemsQuery;
+use App\Application\ListItems\ListItems;
+use App\Application\ListSources\Data\SourcesQuery;
+use App\Application\ListSources\ListSources;
+use App\Application\ListSources\ReadModel\ListedSource;
+use App\Application\Shared\ById;
+use App\Application\ShowItem\ShowItem;
+use App\Application\ShowSource\ShowSource;
+use App\Domain\InvalidFeedUrl;
+use App\Domain\InvalidFetchInterval;
+use App\Domain\InvalidKeepCount;
+use App\Domain\InvalidSourceName;
+use App\Domain\Item;
+use App\Domain\ItemNotFound;
+use App\Domain\Problem;
+use App\Domain\Source;
+use App\Domain\SourceNameTaken;
+use App\Domain\SourceNotFound;
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
+use GraphQL\Error\UserError;
 use PersonalHub\Sdk\GraphQL\Connection;
 use RuntimeException;
+use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Tkotosz\GraphQLFederation\Subgraph;
 use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipelines;
@@ -38,8 +60,16 @@ final class AdminSubgraph
         return $this->subgraph ??= new Subgraph(
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
-                'Query.syncNotes' => fn (mixed $root, array $args): array => $this->notes($args),
-                'Mutation.createSyncNote' => fn (mixed $root, array $args): array => $this->createNote($args),
+                'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
+                'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
+                'Query.syncItems' => fn (mixed $root, array $args): array => $this->items($args),
+                'Query.syncItem' => fn (mixed $root, array $args): ?array => $this->item(self::id($args)),
+                'Mutation.addSyncFeed' => fn (mixed $root, array $args): array => $this->addFeed(self::input($args)),
+                'Mutation.updateSyncSource' => fn (mixed $root, array $args): array => $this->update(
+                    self::input($args),
+                ),
+                'Mutation.deleteSyncFeed' => fn (mixed $root, array $args): array => $this->delete(self::id($args)),
+                'Mutation.fetchSyncSource' => fn (mixed $root, array $args): array => $this->fetch(self::id($args)),
             ],
         );
     }
@@ -48,64 +78,348 @@ final class AdminSubgraph
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    private function notes(array $args): array
+    private function sources(array $args): array
     {
-        $first = Connection::first(is_int($args['first'] ?? null) ? $args['first'] : null);
-        $after = Connection::decodeCursor(is_string($args['after'] ?? null) ? $args['after'] : null);
-        $page = $this->pipelines->run(ListNotes::class, new NotesQuery(max(1, min(100, $first)), $after));
+        $page = $this->pipelines->run(ListSources::class, new SourcesQuery(self::first($args), self::after($args)));
         if ($page instanceof BrokenPipe) {
-            throw new RuntimeException('The notes could not be read', 0, $page->exception);
+            throw new RuntimeException('The sources could not be read', 0, $page->exception);
         }
-        $last = $page->notes === [] ? null : $page->notes[array_key_last($page->notes)];
 
-        return [
-            'nodes' => array_map(self::note(...), $page->notes),
-            'pageInfo' => [
-                'hasNextPage' => $page->hasNextPage,
-                'endCursor' => $last === null ? null : Connection::encodeCursor($last->id),
-            ],
-            'totalCount' => $page->totalCount,
-        ];
+        return self::connection(
+            array_map(self::listedSource(...), $page->sources),
+            $page->hasNextPage,
+            $page->totalCount,
+        );
+    }
+
+    /** @return array<string, mixed>|null */
+    private function source(string $id): ?array
+    {
+        $source = $this->pipelines->run(ShowSource::class, new ById($id));
+
+        return match (true) {
+            $source instanceof ListedSource => self::listedSource($source),
+            $source instanceof SourceNotFound => null,
+            $source instanceof BrokenPipe => throw new RuntimeException(
+                'The source could not be read',
+                0,
+                $source->exception,
+            ),
+        };
     }
 
     /**
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    private function createNote(array $args): array
+    private function items(array $args): array
     {
-        $input = is_array($args['input'] ?? null) ? $args['input'] : [];
-        $text = is_string($input['text'] ?? null) ? $input['text'] : '';
-        $note = $this->pipelines->run(WriteNote::class, new NewNote($text));
+        $since = null;
+        if (is_string($args['since'] ?? null)) {
+            try {
+                $since = new SafeDateTimeImmutable($args['since']);
+            } catch (Exception) {
+                throw new UserError('since is no point in time: ISO 8601, for example 2026-12-16T08:00:00.000Z');
+            }
+        }
+        $page = $this->pipelines->run(ListItems::class, new ItemsQuery(
+            self::first($args),
+            self::after($args),
+            is_string($args['source'] ?? null) ? $args['source'] : null,
+            $since,
+        ));
+        if ($page instanceof BrokenPipe) {
+            throw new RuntimeException('The items could not be read', 0, $page->exception);
+        }
+
+        return self::connection(array_map(self::itemFields(...), $page->items), $page->hasNextPage, $page->totalCount);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function item(string $id): ?array
+    {
+        $item = $this->pipelines->run(ShowItem::class, new ById($id));
 
         return match (true) {
-            $note instanceof Note => ['note' => self::note($note), 'userErrors' => []],
-            $note instanceof InvalidText => ['note' => null, 'userErrors' => [[
-                'path' => ['input', 'text'],
-                'code' => 'INVALID_TEXT',
-                'message' => 'A note is 1 to 500 characters, not only spaces.',
-            ]]],
-            $note instanceof BrokenPipe => throw new RuntimeException(
-                'The note could not be saved',
+            $item instanceof Item => self::itemFields($item),
+            $item instanceof ItemNotFound => null,
+            $item instanceof BrokenPipe => throw new RuntimeException(
+                'The item could not be read',
                 0,
-                $note->exception,
+                $item->exception,
+            ),
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function addFeed(array $input): array
+    {
+        $source = $this->pipelines->run(AddFeed::class, new NewFeed(
+            self::string($input, 'name'),
+            self::string($input, 'url'),
+            is_int($input['fetchEverySeconds'] ?? null) ? $input['fetchEverySeconds'] : 1800,
+            is_int($input['keep'] ?? null) ? $input['keep'] : 200,
+        ));
+
+        return match (true) {
+            $source instanceof Source => ['source' => $this->source($source->id), 'userErrors' => []],
+            $source instanceof BrokenPipe => throw new RuntimeException(
+                'The feed could not be added',
+                0,
+                $source->exception,
+            ),
+            default => ['source' => null, 'userErrors' => [self::userError($source, 'url')]],
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function update(array $input): array
+    {
+        $source = $this->pipelines->run(ChangeSource::class, new SourceChanges(
+            self::string($input, 'id'),
+            is_bool($input['enabled'] ?? null) ? $input['enabled'] : null,
+            is_int($input['fetchEverySeconds'] ?? null) ? $input['fetchEverySeconds'] : null,
+            is_int($input['keep'] ?? null) ? $input['keep'] : null,
+            is_string($input['feedUrl'] ?? null) ? $input['feedUrl'] : null,
+        ));
+
+        return match (true) {
+            $source instanceof Source => ['source' => $this->source($source->id), 'userErrors' => []],
+            $source instanceof BrokenPipe => throw new RuntimeException(
+                'The source could not be changed',
+                0,
+                $source->exception,
+            ),
+            default => ['source' => null, 'userErrors' => [self::userError($source, 'feedUrl')]],
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private function delete(string $id): array
+    {
+        $source = $this->pipelines->run(DeleteFeed::class, new ById($id));
+
+        return match (true) {
+            $source instanceof Source => [
+                'source' => self::listedSource(new ListedSource($source, 0, null)),
+                'userErrors' => [],
+            ],
+            $source instanceof SourceNotFound => ['source' => null, 'userErrors' => [self::notFound(['id'])]],
+            $source instanceof BrokenPipe => throw new RuntimeException(
+                'The feed could not be deleted',
+                0,
+                $source->exception,
             ),
         };
     }
 
     /** @return array<string, mixed> */
-    private static function note(Note $note): array
+    private function fetch(string $id): array
     {
+        $fetched = $this->pipelines->run(FetchSource::class, new ById($id));
+
+        return match (true) {
+            $fetched instanceof Fetched => [
+                'source' => $this->source($fetched->source->id),
+                'newItems' => array_map(self::itemFields(...), $fetched->newItems),
+                'announced' => $fetched->announced && $fetched->newItems !== [],
+                'problem' => $fetched->problem === null ? null : self::problem($fetched->problem),
+                'userErrors' => [],
+            ],
+            $fetched instanceof SourceNotFound => [
+                'source' => null,
+                'newItems' => [],
+                'announced' => false,
+                'problem' => null,
+                'userErrors' => [self::notFound(['id'])],
+            ],
+            $fetched instanceof BrokenPipe => throw new RuntimeException(
+                'The source could not be fetched',
+                0,
+                $fetched->exception,
+            ),
+        };
+    }
+
+    /**
+     * A refused value as a user error; `$urlField` names the input's URL field (`url` when adding,
+     * `feedUrl` when changing).
+     *
+     * @return array{path: list<string>, code: string, message: string}
+     */
+    private static function userError(
+        InvalidSourceName|InvalidFeedUrl|InvalidFetchInterval|InvalidKeepCount|SourceNameTaken|SourceNotFound $error,
+        string $urlField,
+    ): array {
+        return match (true) {
+            $error instanceof InvalidSourceName => [
+                'path' => ['input', 'name'],
+                'code' => 'INVALID_NAME',
+                'message' => "A source's name is lowercase letters and digits, starting with a letter, at most 30"
+                    . ' characters.',
+            ],
+            $error instanceof InvalidFeedUrl => [
+                'path' => ['input', $urlField],
+                'code' => 'INVALID_URL',
+                'message' => "A feed's URL is an http or https URL, at most 2000 characters.",
+            ],
+            $error instanceof InvalidFetchInterval => [
+                'path' => ['input', 'fetchEverySeconds'],
+                'code' => 'INVALID_FETCH_INTERVAL',
+                'message' => 'A source is fetched every 300 to 604800 seconds (5 minutes to 7 days).',
+            ],
+            $error instanceof InvalidKeepCount => [
+                'path' => ['input', 'keep'],
+                'code' => 'INVALID_KEEP',
+                'message' => 'A source keeps 1 to 1000 items.',
+            ],
+            $error instanceof SourceNameTaken => [
+                'path' => ['input', 'name'],
+                'code' => 'NAME_TAKEN',
+                'message' => "A source named {$error->name->asString()} exists already.",
+            ],
+            $error instanceof SourceNotFound => self::notFound(['input', 'id']),
+        };
+    }
+
+    /**
+     * @param list<string> $path
+     * @return array{path: list<string>, code: string, message: string}
+     */
+    private static function notFound(array $path): array
+    {
+        return ['path' => $path, 'code' => 'NOT_FOUND', 'message' => 'No source with this id.'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function listedSource(ListedSource $listed): array
+    {
+        $source = $listed->source;
+        $status = $source->status;
+
         return [
-            'id' => $note->id,
-            'text' => $note->text->asString(),
-            'createdAt' => self::time($note->createdAt),
-            'acknowledgedAt' => $note->acknowledgedAt === null ? null : self::time($note->acknowledgedAt),
+            'id' => $source->id,
+            'name' => $source->name->asString(),
+            'kind' => strtoupper($source->kind->value),
+            'enabled' => $source->enabled,
+            'fetchEverySeconds' => $source->interval->seconds(),
+            'keep' => $source->keep->count(),
+            'feedUrl' => $source->feedUrl?->asString(),
+            'announcing' => $source->announcing,
+            'createdAt' => self::time($source->createdAt),
+            'status' => [
+                'lastFetchAt' => self::time($status->lastFetchAt),
+                'lastSuccessAt' => self::time($status->lastSuccessAt),
+                'failingSince' => self::time($status->failingSince),
+                'lastProblem' => $status->lastProblem === null ? null : self::problem($status->lastProblem),
+            ],
+            'itemCount' => $listed->itemCount,
+            'newestItemAt' => self::time($listed->newestItemAt),
         ];
     }
 
-    private static function time(DateTimeImmutable $time): string
+    /** @return array<string, mixed> */
+    private static function itemFields(Item $item): array
     {
-        return $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+        $fields = [];
+        foreach ($item->fields as $name => $values) {
+            $fields[] = ['name' => $name, 'values' => $values];
+        }
+
+        return [
+            'id' => $item->id,
+            'source' => $item->source->asString(),
+            'sourceItemId' => $item->sourceItemId,
+            'title' => $item->title,
+            'url' => $item->url,
+            'publishedAt' => self::time($item->publishedAt),
+            'firstSeenAt' => self::time($item->firstSeenAt),
+            'fields' => $fields,
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function problem(Problem $problem): array
+    {
+        return [
+            'at' => self::time($problem->at),
+            'message' => $problem->message,
+            'whatToDo' => $problem->whatToDo,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $nodes
+     * @return array<string, mixed>
+     */
+    private static function connection(array $nodes, bool $hasNextPage, int $totalCount): array
+    {
+        $last = $nodes === [] ? null : $nodes[array_key_last($nodes)];
+
+        return [
+            'nodes' => $nodes,
+            'pageInfo' => [
+                'hasNextPage' => $hasNextPage,
+                'endCursor' => is_string($last['id'] ?? null) ? Connection::encodeCursor($last['id']) : null,
+            ],
+            'totalCount' => $totalCount,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return int<1, 100>
+     */
+    private static function first(array $args): int
+    {
+        return max(1, min(100, Connection::first(is_int($args['first'] ?? null) ? $args['first'] : null)));
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function after(array $args): ?string
+    {
+        return Connection::decodeCursor(is_string($args['after'] ?? null) ? $args['after'] : null);
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function id(array $args): string
+    {
+        return self::string($args, 'id');
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private static function input(array $args): array
+    {
+        $input = $args['input'] ?? null;
+        if (!is_array($input)) {
+            return [];
+        }
+        $named = [];
+        foreach ($input as $name => $value) {
+            $named[(string) $name] = $value;
+        }
+
+        return $named;
+    }
+
+    /** @param array<string, mixed> $values */
+    private static function string(array $values, string $name): string
+    {
+        return is_string($values[$name] ?? null) ? $values[$name] : '';
+    }
+
+    /** @return ($time is null ? null : string) */
+    private static function time(?DateTimeImmutable $time): ?string
+    {
+        return $time?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
     }
 }

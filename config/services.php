@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
-use App\Application\ListNotes\ReadModel\ListedNotes;
-use App\Domain\Notes;
+use App\Application\ListItems\ReadModel\ListedItems;
+use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\FeedReader;
+use App\Domain\Items;
+use App\Domain\Sources;
 use App\Infrastructure\Events\CorrelationIdExtension;
+use App\Infrastructure\Feeds\FeedParser;
+use App\Infrastructure\Feeds\HttpFeedReader;
 use App\Infrastructure\Postgres\Connection;
-use App\Infrastructure\Postgres\PostgresNotes;
+use App\Infrastructure\Postgres\PostgresItems;
+use App\Infrastructure\Postgres\PostgresSources;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
@@ -20,9 +26,9 @@ use PersonalHub\Sdk\Correlation\CorrelationId;
 use PersonalHub\Sdk\Logging\LogContext;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpClient\HttpClient;
 use Tkotosz\CloudEventsOutbox\Amqp\AmqpUrl;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
-use Tkotosz\CloudEventsOutbox\Pdo\Deduplication;
 use Tkotosz\CloudEventsOutbox\Pdo\PdoOutbox;
 use Tkotosz\CloudEventsOutbox\SystemClock;
 use Tkotosz\CloudEventsOutbox\TraceContext;
@@ -56,19 +62,23 @@ return [
         $required($c, 'MESSAGE_BROKER_URL'),
     ),
 
-    // the example's notes, kept and read in PostgreSQL
-    Notes::class => PostgresNotes::class,
-    ListedNotes::class => PostgresNotes::class,
+    // the sources and the items brought in, kept and read in PostgreSQL
+    Sources::class => PostgresSources::class,
+    ListedSources::class => PostgresSources::class,
+    Items::class => PostgresItems::class,
+    ListedItems::class => PostgresItems::class,
+
+    // feeds read from the web (the HTTP client's own time limits are set per request)
+    FeedReader::class => static fn (): FeedReader => new HttpFeedReader(HttpClient::create(), new FeedParser()),
     ClockInterface::class => SystemClock::class,
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the
-    // request's correlation id; handled once per event (Deduplication)
+    // request's correlation id (the service consumes no events)
     EventRecorder::class => static fn (Container $c): EventRecorder => new EventRecorder(
         new PdoOutbox($c->get(PDO::class)),
         'sync',
         [new TraceContext(), $c->get(CorrelationIdExtension::class)],
     ),
-    Deduplication::class => static fn (Container $c): Deduplication => new Deduplication($c->get(PDO::class)),
 
     // log lines: JSON on the error output, with service, level, correlationId and traceId
     // (personal-hub contract); LOG_LEVEL sets the lowest level written (info by default). The

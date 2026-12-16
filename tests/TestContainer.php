@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use App\Application\ListNotes\ReadModel\ListedNotes;
-use App\Domain\Notes;
-use App\Infrastructure\InMemory\InMemoryNotes;
+use App\Application\ListItems\ReadModel\ListedItems;
+use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\FeedReader;
+use App\Domain\Items;
+use App\Domain\Sources;
+use App\Infrastructure\InMemory\InMemoryFeeds;
+use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemorySources;
+use App\Tests\Support\TestClock;
 use PDO;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Tkotosz\Container\Container;
@@ -16,10 +23,10 @@ use Turnout\Trace\Traces;
 
 /**
  * The application's own container (config/services.php, as the kernel boots it) with the in-memory
- * notes in place of PostgreSQL, and an SQLite database in memory with the service's tables for what
- * reads the database directly (health, metrics): what the application tests (Behat calls
- * `create()` for each scenario, behat.php), the port tests and the end-to-end tests run on. No
- * broker: nothing here sends or takes events.
+ * sources, items and feeds in place of PostgreSQL and the web, a clock the tests move, and an
+ * SQLite database in memory with the service's tables for what reads the database directly
+ * (health, metrics): what the application tests (Behat calls `create()` for each scenario,
+ * behat.php), the port tests and the end-to-end tests run on. No broker: nothing here sends events.
  */
 final class TestContainer
 {
@@ -36,12 +43,22 @@ final class TestContainer
     /** @param array<string, string|object|null> $services */
     public static function kernel(array $services = []): Kernel
     {
-        $notes = new InMemoryNotes();
+        $items = new InMemoryItems();
+        $sources = new InMemorySources($items);
+        $feeds = new InMemoryFeeds();
+        $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
-            InMemoryNotes::class => $notes,
-            Notes::class => $notes,
-            ListedNotes::class => $notes,
+            InMemoryItems::class => $items,
+            Items::class => $items,
+            ListedItems::class => $items,
+            InMemorySources::class => $sources,
+            Sources::class => $sources,
+            ListedSources::class => $sources,
+            InMemoryFeeds::class => $feeds,
+            FeedReader::class => $feeds,
+            TestClock::class => $clock,
+            ClockInterface::class => $clock,
             PDO::class => self::database(),
             // what the service logs, kept out of the tests' output
             LoggerInterface::class => new NullLogger(),
@@ -55,7 +72,8 @@ final class TestContainer
     public static function database(): PDO
     {
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $pdo->exec('CREATE TABLE notes (id TEXT PRIMARY KEY)');
+        $pdo->exec('CREATE TABLE sources (id TEXT PRIMARY KEY, enabled BOOLEAN, failing_since TEXT)');
+        $pdo->exec('CREATE TABLE items (id TEXT PRIMARY KEY)');
         $pdo->exec('CREATE TABLE outbox (id TEXT PRIMARY KEY)');
 
         return $pdo;

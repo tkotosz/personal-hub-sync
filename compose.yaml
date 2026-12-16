@@ -26,7 +26,7 @@ x-environment: &environment
   OTEL_PROPAGATORS: tracecontext
 
 services:
-  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  # Runs the migrations, then exits; the service starts after it.
   sync-migrate:
     build: { context: ., target: prod }
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
@@ -50,13 +50,11 @@ services:
       personal-hub.mcp-tools: admin
       # Its /metrics port, for the platform's collector.
       personal-hub.metrics: "8080"
-      # The events it publishes and the patterns its queue is bound to (personal-hub
-      # contract/labels.md; contract-verify compares the second with the broker's bindings,
-      # src/Presentation/Events/Subscriptions.php). An outside service it talks to directly would
-      # go in personal-hub.external (ids from contract/labels.md); the sync talks to none.
-      personal-hub.events.publishes: sync.note.created
-      personal-hub.events.consumes: sync.note.created
-      personal-hub.description: The template of personal-hub services built with Turnout
+      # The events it publishes (personal-hub contract/labels.md); it consumes none. The outside
+      # services it talks to directly: the feeds it reads on the web.
+      personal-hub.events.publishes: sync.item.received
+      personal-hub.external: web-feeds
+      personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
       # Its volumes besides sync-cache (personal-hub contract: temporary files).
       personal-hub.writable-volumes: sync-traces
     depends_on:
@@ -65,11 +63,14 @@ services:
     volumes: [*traces]
     logging: *logging
 
-  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  # Sends outbox events to the broker and fetches the sources due.
   sync-worker:
     restart: unless-stopped
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
     command: vendor/bin/turnout worker:run
+    labels:
+      # The feeds it fetches on schedule.
+      personal-hub.external: web-feeds
     environment:
       <<: *environment
       # A long-running worker exports each span as it ends (batches would wait for the next one).

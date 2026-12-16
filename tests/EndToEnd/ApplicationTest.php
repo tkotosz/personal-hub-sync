@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\EndToEnd;
 
+use App\Domain\IncomingItem;
+use App\Domain\IncomingItems;
+use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Tests\TestContainer;
 use PHPUnit\Framework\TestCase;
 use Turnout\Testing\Requests;
@@ -11,8 +14,9 @@ use Turnout\Testing\Responses;
 
 /**
  * End to end, a few on purpose: the service booted as `public/index.php` boots it, its middleware
- * included, on the test container's stores; the contract's endpoints answered, and a note written
- * and read back through GraphQL. The rules are the features', the answers the port tests'.
+ * included, on the test container's stores; the contract's endpoints answered, and a feed added,
+ * fetched and its items read back through GraphQL. The rules are the features', the answers the
+ * port tests'.
  */
 final class ApplicationTest extends TestCase
 {
@@ -26,25 +30,51 @@ final class ApplicationTest extends TestCase
 
         self::assertSame(['status' => 'ok', 'checks' => ['database' => 'ok']], Responses::json($health));
         self::assertStringContainsString("sync_outbox_pending 0\n", (string) $metrics->getBody());
+        self::assertStringContainsString("sync_sources_failing 0\n", (string) $metrics->getBody());
         self::assertSame('application/graphql; charset=utf-8', $tools->getHeaderLine('content-type'));
-        self::assertStringContainsString('@mcpTool(name: "sync_list_notes"', (string) $tools->getBody());
+        self::assertStringContainsString('@mcpTool(name: "sync_items"', (string) $tools->getBody());
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
 
-    public function testANoteWrittenIsReadBack(): void
+    public function testAFeedAddedAndFetchedIsReadBack(): void
     {
         $kernel = TestContainer::kernel();
-
-        $kernel->handle(Requests::json('/graphql/admin', [
-            'query' => 'mutation { createSyncNote(input: {text: "Buy bread"}) { note { id } } }',
+        $kernel->container()->get(InMemoryFeeds::class)->give('https://telex.hu/rss', new IncomingItems([
+            new IncomingItem('2', 'Második', 'https://telex.hu/2', null),
+            new IncomingItem('1', 'Első', 'https://telex.hu/1', null),
         ]));
-        $list = $kernel->handle(
-            Requests::json('/graphql/admin', ['query' => '{ syncNotes { nodes { text } totalCount } }']),
-        );
 
+        $added = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => 'mutation { addSyncFeed(input: {name: "telex", url: "https://telex.hu/rss"})'
+                . ' { source { id } } }',
+        ])));
+        $id = self::at($added, 'data', 'addSyncFeed', 'source', 'id');
+        self::assertIsString($id);
+        $fetched = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => 'mutation($id: ID!) { fetchSyncSource(id: $id) { newItems { title } announced } }',
+            'variables' => ['id' => $id],
+        ])));
+        $list = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => '{ syncItems(source: "telex") { nodes { title } totalCount } }',
+        ])));
+
+        self::assertSame(['data' => ['fetchSyncSource' => [
+            'newItems' => [['title' => 'Első'], ['title' => 'Második']],
+            'announced' => false,
+        ]]], $fetched);
         self::assertSame(
-            ['data' => ['syncNotes' => ['nodes' => [['text' => 'Buy bread']], 'totalCount' => 1]]],
-            Responses::json($list),
+            ['data' => ['syncItems' => ['nodes' => [['title' => 'Második'], ['title' => 'Első']], 'totalCount' => 2]]],
+            $list,
         );
+    }
+
+    /** The value at the path in a JSON answer, or null when it is not there. */
+    private static function at(mixed $json, string ...$path): mixed
+    {
+        foreach ($path as $key) {
+            $json = is_array($json) ? ($json[$key] ?? null) : null;
+        }
+
+        return $json;
     }
 }

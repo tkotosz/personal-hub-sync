@@ -1,19 +1,65 @@
-# The service's tools for Claude (personal-hub contract/mcp-tools.md): one named operation per
+# The sync service's tools for Claude (personal-hub contract/mcp-tools.md): one named operation per
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
-query SyncListNotes($first: Int = 20, $after: String)
-@mcpTool(name: "sync_list_notes", description: "Lists the example's notes, newest first. Page with `after` = the previous page's endCursor.") {
-  syncNotes(first: $first, after: $after) {
-    nodes { id text createdAt acknowledgedAt }
+query SyncSources($first: Int = 50, $after: String)
+@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, …), oldest first: each with its id, name, settings, how many items are kept, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items.") {
+  syncSources(first: $first, after: $after) {
+    nodes {
+      id name kind enabled fetchEverySeconds keep feedUrl announcing createdAt itemCount newestItemAt
+      status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
+    }
     pageInfo { hasNextPage endCursor }
     totalCount
   }
 }
 
-mutation SyncCreateNote($text: String!)
-@mcpTool(name: "sync_create_note", description: "Writes a note (1 to 500 characters). userErrors explains a refused text.") {
-  createSyncNote(input: { text: $text }) {
-    note { id text createdAt }
+query SyncItems($source: String, $since: DateTime, $first: Int = 20, $after: String)
+@mcpTool(name: "sync_items", description: "The latest items the hub brought in from its sources (articles, …), newest first: from one source when `source` names it (e.g. telex), only those first seen at or after `since` (ISO 8601) when given. Each with its title, link, when it was published and first seen, and its fields (author, category, summary). Page with `after` = the previous page's endCursor.") {
+  syncItems(source: $source, since: $since, first: $first, after: $after) {
+    nodes { id source title url publishedAt firstSeenAt fields { name values } }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+query SyncGet($id: ID!)
+@mcpTool(name: "sync_get", description: "One item the hub brought in, by its id (from sync_items or a sync.item.received event), with all its fields. Null when it is not kept (any more).") {
+  syncItem(id: $id) {
+    id source sourceItemId title url publishedAt firstSeenAt fields { name values }
+  }
+}
+
+mutation SyncFetchNow($id: ID!)
+@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed.") {
+  fetchSyncSource(id: $id) {
+    source { id name status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } } }
+    newItems { id title url publishedAt }
+    announced
+    problem { at message whatToDo }
+    userErrors { path code message }
+  }
+}
+
+mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, $keep: Int, $feedUrl: String)
+@mcpTool(name: "sync_update_source", description: "Changes a source (by its id from sync_sources): switch it on or off (`enabled`), how often it is fetched (`fetchEverySeconds`, 300 to 604800), how many items are kept (`keep`, 1 to 1000), a feed's URL. Leave out what stays. After a URL change the next fetch that works announces nothing. userErrors explains a refused value.") {
+  updateSyncSource(input: { id: $id, enabled: $enabled, fetchEverySeconds: $fetchEverySeconds, keep: $keep, feedUrl: $feedUrl }) {
+    source { id name enabled fetchEverySeconds keep feedUrl announcing }
+    userErrors { path code message }
+  }
+}
+
+mutation SyncAddFeed($name: String!, $url: String!, $fetchEverySeconds: Int = 1800, $keep: Int = 200)
+@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed). `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
+  addSyncFeed(input: { name: $name, url: $url, fetchEverySeconds: $fetchEverySeconds, keep: $keep }) {
+    source { id name feedUrl fetchEverySeconds keep enabled }
+    userErrors { path code message }
+  }
+}
+
+mutation SyncDeleteFeed($id: ID!)
+@mcpTool(name: "sync_delete_feed", description: "Stops following a feed (by its id from sync_sources) and deletes every item kept from it. Rules that pick its items stop getting any.") {
+  deleteSyncFeed(id: $id) {
+    source { id name }
     userErrors { path code message }
   }
 }

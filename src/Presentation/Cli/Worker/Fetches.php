@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Presentation\Cli\Worker;
+
+use App\Application\FetchSource\Data\Fetched;
+use App\Application\FetchSource\FetchSource;
+use App\Application\FindDueSources\Data\DueQuery;
+use App\Application\FindDueSources\FindDueSources;
+use App\Application\Shared\ById;
+use App\Domain\Source;
+use App\Domain\SourceNotFound;
+use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Turnout\Pipeline\BrokenPipe;
+use Turnout\Pipelines;
+
+/**
+ * The worker's schedule, looked at once a minute: the sources due (on, and their interval passed
+ * since their last fetch) fetched one after another, each in a run of its own, so one that breaks
+ * is a failed run of its own and the others go on. A fetch that fails out there (the site down,
+ * the feed gone) is no failed run: the source's status keeps the problem, and it is logged as a
+ * warning. The last look is the caller's to keep.
+ */
+final readonly class Fetches
+{
+    private const int EVERY = 60;
+
+    public function __construct(
+        private Pipelines $pipelines,
+        private ClockInterface $clock,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @param ?DateTimeImmutable $lastRun when the fetches were last looked at
+     * @return DateTimeImmutable when they were last looked at, after this call
+     */
+    public function due(?DateTimeImmutable $lastRun): DateTimeImmutable
+    {
+        $now = $this->clock->now();
+        if ($lastRun !== null && $now->getTimestamp() - $lastRun->getTimestamp() < self::EVERY) {
+            return $lastRun;
+        }
+        $due = $this->pipelines->run(FindDueSources::class, new DueQuery());
+        if ($due instanceof BrokenPipe) {
+            $this->logger->error('The sources due could not be found: {message}', [
+                'message' => $due->exception->getMessage(),
+                'exception' => $due->exception,
+            ]);
+
+            return $now;
+        }
+        foreach ($due->sources as $source) {
+            $this->log($source, $this->pipelines->run(FetchSource::class, new ById($source->id)));
+        }
+
+        return $now;
+    }
+
+    private function log(Source $source, Fetched|SourceNotFound|BrokenPipe $result): void
+    {
+        $name = $source->name->asString();
+        match (true) {
+            $result instanceof BrokenPipe => $this->logger->error('Fetching {source} failed: {message}', [
+                'source' => $name,
+                'message' => $result->exception->getMessage(),
+                'exception' => $result->exception,
+            ]),
+            $result instanceof SourceNotFound => null, // deleted since it was found due
+            $result->problem !== null => $this->logger->warning('Fetching {source} failed out there: {message}', [
+                'source' => $name,
+                'message' => $result->problem->message,
+            ]),
+            $result->newItems === [] => null,
+            default => $this->logger->info('Fetched {source}', [
+                'source' => $name,
+                'newItems' => count($result->newItems),
+                'announced' => $result->announced,
+            ]),
+        };
+    }
+}

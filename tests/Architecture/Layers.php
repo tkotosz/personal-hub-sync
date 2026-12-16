@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
-use App\Application\ListNotes\ReadModel\ListedNotes;
-use App\Application\ListNotes\ReadModel\NotePage;
+use App\Application\ListItems\ReadModel\ItemPage;
+use App\Application\ListItems\ReadModel\ListedItems;
+use App\Application\ListSources\ReadModel\ListedSource;
+use App\Application\ListSources\ReadModel\ListedSources;
+use App\Application\ListSources\ReadModel\SourcePage;
+use BackedEnum;
 use DateTimeImmutable;
 use DateTimeZone;
+use DOMDocument;
+use DOMElement;
+use DOMNode;
+use DOMXPath;
+use Exception;
 use InvalidArgumentException;
+use JsonException;
 use PDO;
 use PDOException;
 use PHPat\Selector\Selector;
@@ -16,6 +26,7 @@ use PHPat\Test\Builder\Rule;
 use PHPat\Test\PHPat;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
+use stdClass;
 use Throwable;
 use Turnout\Pipeline\DomainError;
 
@@ -23,8 +34,8 @@ use Turnout\Pipeline\DomainError;
  * The layers keep to themselves, checked by PHPStan (phpat; registered in phpstan.dist.neon).
  * The domain, the application and the adapters may use only what is listed for them: a package
  * or a class of PHP's that isn't listed fails, on purpose (add it here when a layer needs it).
- * The ways in (HTTP, the console, events) don't use each other, except the console's worker,
- * which runs the events' way in.
+ * The ways in (HTTP and the console) don't use each other. The service consumes no events, so it
+ * has no events' way in.
  */
 final class Layers
 {
@@ -39,6 +50,8 @@ final class Layers
                 Selector::inNamespace('Tkotosz\NoThrow'),
                 Selector::classname(RuntimeException::class),
                 Selector::classname(DateTimeImmutable::class),
+                // an enum's values (SourceKind)
+                Selector::classname(BackedEnum::class),
                 // a value that can't be made (InvalidText) is a domain error, as the pipeline knows them
                 Selector::classname(DomainError::class),
             )
@@ -74,8 +87,21 @@ final class Layers
                 Selector::inNamespace('App\Domain'),
                 Selector::inNamespace('App\Infrastructure'),
                 // the read models they implement, each listed
-                Selector::classname(ListedNotes::class),
-                Selector::classname(NotePage::class),
+                Selector::classname(ListedSources::class),
+                Selector::classname(ListedSource::class),
+                Selector::classname(SourcePage::class),
+                Selector::classname(ListedItems::class),
+                Selector::classname(ItemPage::class),
+                // feeds read from the web and parsed (no entity expanded, nothing loaded while parsing)
+                Selector::inNamespace('Symfony\Contracts\HttpClient'),
+                Selector::classname(DOMDocument::class),
+                Selector::classname(DOMElement::class),
+                Selector::classname(DOMNode::class),
+                Selector::classname(DOMXPath::class),
+                Selector::classname(Exception::class),
+                // an event's data: an empty object for no fields
+                Selector::classname(stdClass::class),
+                Selector::classname(JsonException::class),
                 // the database, the events it records with a change, the request's correlation id
                 Selector::classname(PDO::class),
                 Selector::classname(PDOException::class),
@@ -100,23 +126,6 @@ final class Layers
             ->classes(
                 Selector::inNamespace('Symfony\Component\Console'),
                 Selector::inNamespace('Turnout\Console'),
-                Selector::inNamespace('App\Presentation\Cli'),
-                Selector::inNamespace('App\Presentation\Events'),
-            )
-            ->because('each way in stands on its own');
-    }
-
-    public function testTheEventsWayInKnowsNothingOfTheOthers(): Rule
-    {
-        return PHPat::rule()
-            ->classes(Selector::inNamespace('App\Presentation\Events'))
-            ->shouldNot()
-            ->dependOn()
-            ->classes(
-                Selector::inNamespace('Psr\Http'),
-                Selector::inNamespace('Turnout\Http'),
-                Selector::inNamespace('Turnout\Console'),
-                Selector::inNamespace('App\Presentation\Http'),
                 Selector::inNamespace('App\Presentation\Cli'),
             )
             ->because('each way in stands on its own');

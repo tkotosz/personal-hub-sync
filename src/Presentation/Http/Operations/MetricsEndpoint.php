@@ -17,7 +17,8 @@ use Turnout\Pipeline\Pipeline;
 /**
  * GET /metrics (personal-hub contract): Prometheus text, metric names `sync_…`, read from the
  * database at each scrape: the events waiting in the outbox (an outbox that does not drain means
- * the worker or the broker is down; the platform's alert reads it) and the example's notes.
+ * the worker or the broker is down; the platform's alert reads it), the sources and the items kept,
+ * and the sources on whose fetches fail.
  */
 final readonly class MetricsEndpoint
 {
@@ -41,13 +42,19 @@ final readonly class MetricsEndpoint
             '# HELP sync_outbox_pending Events recorded and not yet sent to the broker.',
             '# TYPE sync_outbox_pending gauge',
             'sync_outbox_pending ' . $this->count('outbox'),
-            '# HELP sync_notes_total Notes kept.',
-            '# TYPE sync_notes_total gauge',
-            'sync_notes_total ' . $this->count('notes'),
+            '# HELP sync_sources_total Sources followed.',
+            '# TYPE sync_sources_total gauge',
+            'sync_sources_total ' . $this->count('sources'),
+            '# HELP sync_sources_failing Sources switched on whose fetches fail.',
+            '# TYPE sync_sources_failing gauge',
+            'sync_sources_failing ' . $this->count('sources WHERE enabled AND failing_since IS NOT NULL'),
+            '# HELP sync_items_total Items kept.',
+            '# TYPE sync_items_total gauge',
+            'sync_items_total ' . $this->count('items'),
         ]) . "\n";
     }
 
-    /** @param 'outbox'|'notes' $table */
+    /** @param 'outbox'|'sources'|'items'|'sources WHERE enabled AND failing_since IS NOT NULL' $table */
     private function count(string $table): int
     {
         $count = $this->pdo->query("SELECT COUNT(*) FROM $table");

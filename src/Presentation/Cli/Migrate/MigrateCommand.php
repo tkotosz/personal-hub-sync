@@ -12,10 +12,9 @@ use Turnout\Pipeline\Pipeline;
 
 /**
  * `db:migrate`: what the `-migrate` container runs before the service starts: the database's
- * migrations (`migrations/*.sql`, each once), then the broker's exchange and the service's queue
- * with its bindings.
+ * migrations (`migrations/*.sql`, each once).
  */
-#[Command('db:migrate', 'Runs the database migrations and declares the broker exchange and queue')]
+#[Command('db:migrate', 'Runs the database migrations')]
 final readonly class MigrateCommand
 {
     /** @return Pipeline<NoInput, Outcome, never> */

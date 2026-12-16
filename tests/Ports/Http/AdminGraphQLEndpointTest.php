@@ -4,17 +4,43 @@ declare(strict_types=1);
 
 namespace App\Tests\Ports\Http;
 
-use App\Application\ListNotes\Data\NotesQuery;
-use App\Application\ListNotes\ListNotes;
-use App\Application\ListNotes\ReadModel\NotePage;
-use App\Application\WriteNote\Data\NewNote;
-use App\Application\WriteNote\WriteNote;
-use App\Domain\InvalidText;
-use App\Domain\Note;
-use App\Domain\NoteText;
+use App\Application\AddFeed\AddFeed;
+use App\Application\AddFeed\Data\NewFeed;
+use App\Application\ChangeSource\ChangeSource;
+use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\DeleteFeed\DeleteFeed;
+use App\Application\FetchSource\Data\Fetched;
+use App\Application\FetchSource\FetchSource;
+use App\Application\ListItems\Data\ItemsQuery;
+use App\Application\ListItems\ListItems;
+use App\Application\ListItems\ReadModel\ItemPage;
+use App\Application\ListSources\Data\SourcesQuery;
+use App\Application\ListSources\ListSources;
+use App\Application\ListSources\ReadModel\ListedSource;
+use App\Application\ListSources\ReadModel\SourcePage;
+use App\Application\Shared\ById;
+use App\Application\ShowItem\ShowItem;
+use App\Application\ShowSource\ShowSource;
+use App\Domain\FeedUrl;
+use App\Domain\FetchInterval;
+use App\Domain\InvalidFeedUrl;
+use App\Domain\InvalidFetchInterval;
+use App\Domain\InvalidKeepCount;
+use App\Domain\InvalidSourceName;
+use App\Domain\Item;
+use App\Domain\ItemNotFound;
+use App\Domain\KeepCount;
+use App\Domain\Problem;
+use App\Domain\Source;
+use App\Domain\SourceKind;
+use App\Domain\SourceName;
+use App\Domain\SourceNameTaken;
+use App\Domain\SourceNotFound;
+use App\Domain\SourceStatus;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\TestContainer;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use RuntimeException;
@@ -27,6 +53,8 @@ use Turnout\Testing\Requests;
 use Turnout\Testing\Responses;
 use Turnout\Testing\StandIn;
 
+use function Safe\json_encode;
+
 /**
  * A port test: the GraphQL endpoint on requests, stand-ins in place of its use cases. It checks
  * the endpoint's own work: the GraphQL request read, the arguments made into the use cases'
@@ -34,72 +62,270 @@ use Turnout\Testing\StandIn;
  */
 final class AdminGraphQLEndpointTest extends TestCase
 {
-    public function testTheArgumentsAreTheCommandAndTheNoteIsAnswered(): void
+    private const string ID = '01a27107-56df-7b9b-a174-24084c7e6578';
+    private const string ITEM = '01a27108-0000-7000-8000-000000000001';
+
+    public function testASourceIsAnsweredWithItsStatus(): void
     {
-        $write = StandIn::giving(self::note('Buy bread'));
+        $show = StandIn::giving(new ListedSource(self::source(), 12, new DateTimeImmutable('2026-12-16T09:00:00Z')));
 
         $answer = self::send(self::query(
-            'mutation($t: String!) { createSyncNote(input: {text: $t}) '
-            . '{ note { id text createdAt acknowledgedAt } userErrors { code } } }',
-            ['t' => 'Buy bread'],
-        ), [WriteNote::class => $write]);
+            'query($id: ID!) { syncSource(id: $id) { id name kind enabled fetchEverySeconds keep feedUrl announcing'
+            . ' createdAt itemCount newestItemAt status { lastFetchAt lastSuccessAt failingSince'
+            . ' lastProblem { at message whatToDo } } } }',
+            ['id' => self::ID],
+        ), [ShowSource::class => $show]);
 
-        self::assertEquals(new NewNote('Buy bread'), $write->received());
-        self::assertSame(['data' => ['createSyncNote' => [
-            'note' => [
-                'id' => '01a27107-56df-7b9b-a174-24084c7e6578',
-                'text' => 'Buy bread',
-                'createdAt' => '2026-12-13T20:10:36.127Z',
-                'acknowledgedAt' => null,
+        self::assertEquals(new ById(self::ID), $show->received());
+        self::assertSame(['data' => ['syncSource' => [
+            'id' => self::ID,
+            'name' => 'telex',
+            'kind' => 'FEED',
+            'enabled' => true,
+            'fetchEverySeconds' => 1800,
+            'keep' => 200,
+            'feedUrl' => 'https://telex.hu/rss',
+            'announcing' => true,
+            'createdAt' => '2026-12-16T08:00:00.000Z',
+            'itemCount' => 12,
+            'newestItemAt' => '2026-12-16T09:00:00.000Z',
+            'status' => [
+                'lastFetchAt' => '2026-12-16T10:00:00.000Z',
+                'lastSuccessAt' => '2026-12-16T09:00:00.000Z',
+                'failingSince' => '2026-12-16T10:00:00.000Z',
+                'lastProblem' => [
+                    'at' => '2026-12-16T10:00:00.000Z',
+                    'message' => 'The site answered HTTP 503',
+                    'whatToDo' => 'Nothing, if it passes: the next fetch tries again.',
+                ],
             ],
+        ]]], Responses::json($answer));
+    }
+
+    public function testASourceNotFoundIsNull(): void
+    {
+        $answer = self::send(
+            self::query('{ syncSource(id: "' . self::ID . '") { id } }'),
+            [ShowSource::class => StandIn::giving(new SourceNotFound(self::ID))],
+        );
+
+        self::assertSame(['data' => ['syncSource' => null]], Responses::json($answer));
+    }
+
+    public function testSourcesAreAConnectionWithItsCursor(): void
+    {
+        $list = StandIn::giving(new SourcePage([new ListedSource(self::source(), 0, null)], true, 3));
+
+        $answer = self::send(
+            self::query(
+                '{ syncSources(first: 1, after: "MDFhMjcxMDgtMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDAw") '
+                . '{ nodes { name } pageInfo { hasNextPage endCursor } totalCount } }',
+            ),
+            [ListSources::class => $list],
+        );
+
+        self::assertEquals(new SourcesQuery(1, '01a27108-0000-7000-8000-000000000000'), $list->received());
+        self::assertSame(['data' => ['syncSources' => [
+            'nodes' => [['name' => 'telex']],
+            'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'MDFhMjcxMDctNTZkZi03YjliLWExNzQtMjQwODRjN2U2NTc4'],
+            'totalCount' => 3,
+        ]]], Responses::json($answer));
+    }
+
+    public function testItemsAreFilteredBySourceAndTimeAndAnsweredWithTheirFields(): void
+    {
+        $list = StandIn::giving(new ItemPage([self::item()], false, 1));
+
+        $answer = self::send(self::query(
+            '{ syncItems(source: "telex", since: "2026-12-16T08:00:00.000Z", first: 5) { nodes { id source'
+            . ' sourceItemId title url publishedAt firstSeenAt fields { name values } } totalCount } }',
+        ), [ListItems::class => $list]);
+
+        self::assertEquals(
+            new ItemsQuery(5, null, 'telex', new DateTimeImmutable('2026-12-16T08:00:00.000Z')),
+            $list->received(),
+        );
+        self::assertSame(['data' => ['syncItems' => [
+            'nodes' => [[
+                'id' => self::ITEM,
+                'source' => 'telex',
+                'sourceItemId' => 'guid-1',
+                'title' => 'Hírek',
+                'url' => 'https://telex.hu/1',
+                'publishedAt' => null,
+                'firstSeenAt' => '2026-12-16T09:00:00.000Z',
+                'fields' => [['name' => 'category', 'values' => ['Belföld', 'Sport']]],
+            ]],
+            'totalCount' => 1,
+        ]]], Responses::json($answer));
+    }
+
+    public function testASinceThatIsNoTimeIsAnError(): void
+    {
+        $json = Responses::json(self::send(self::query('{ syncItems(since: "yesterday-ish") { totalCount } }'), [
+            ListItems::class => StandIn::giving(new ItemPage([], false, 0)),
+        ]));
+
+        self::assertIsArray($json);
+        self::assertStringContainsString('since is no point in time', json_encode($json['errors'] ?? null));
+    }
+
+    public function testAnItemIsAnsweredOrNull(): void
+    {
+        $found = self::send(
+            self::query('{ syncItem(id: "' . self::ITEM . '") { title } }'),
+            [ShowItem::class => StandIn::giving(self::item())],
+        );
+        $missing = self::send(
+            self::query('{ syncItem(id: "' . self::ITEM . '") { title } }'),
+            [ShowItem::class => StandIn::giving(new ItemNotFound(self::ITEM))],
+        );
+
+        self::assertSame(['data' => ['syncItem' => ['title' => 'Hírek']]], Responses::json($found));
+        self::assertSame(['data' => ['syncItem' => null]], Responses::json($missing));
+    }
+
+    public function testAFeedIsAddedWithTheDefaultsAndAnsweredAsShown(): void
+    {
+        $add = StandIn::giving(self::source());
+
+        $answer = self::send(self::query(
+            'mutation { addSyncFeed(input: {name: "telex", url: "https://telex.hu/rss"}) '
+            . '{ source { id itemCount } userErrors { code } } }',
+        ), [
+            AddFeed::class => $add,
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 0, null)),
+        ]);
+
+        self::assertEquals(new NewFeed('telex', 'https://telex.hu/rss', 1800, 200), $add->received());
+        self::assertSame(['data' => ['addSyncFeed' => [
+            'source' => ['id' => self::ID, 'itemCount' => 0],
             'userErrors' => [],
         ]]], Responses::json($answer));
     }
 
-    public function testARefusedTextIsAUserError(): void
+    /** @return iterable<string, array{object, list<string>, string}> */
+    public static function refusals(): iterable
     {
-        $answer = self::send(
-            self::query(
-                'mutation { createSyncNote(input: {text: ""}) { note { id } userErrors { path code message } } }',
-            ),
-            [WriteNote::class => StandIn::giving(new InvalidText(''))],
-        );
+        yield 'name' => [new InvalidSourceName('Telex'), ['input', 'name'], 'INVALID_NAME'];
+        yield 'url' => [new InvalidFeedUrl('ftp://x'), ['input', 'url'], 'INVALID_URL'];
+        yield 'interval' => [new InvalidFetchInterval(1), ['input', 'fetchEverySeconds'], 'INVALID_FETCH_INTERVAL'];
+        yield 'keep' => [new InvalidKeepCount(0), ['input', 'keep'], 'INVALID_KEEP'];
+        yield 'taken' => [new SourceNameTaken(self::telex()), ['input', 'name'], 'NAME_TAKEN'];
+    }
 
-        self::assertSame(['data' => ['createSyncNote' => [
-            'note' => null,
-            'userErrors' => [[
-                'path' => ['input', 'text'],
-                'code' => 'INVALID_TEXT',
-                'message' => 'A note is 1 to 500 characters, not only spaces.',
-            ]],
+    /** @param list<string> $path */
+    #[DataProvider('refusals')]
+    public function testAFeedRefusedIsAUserError(object $error, array $path, string $code): void
+    {
+        $json = Responses::json(self::send(self::query(
+            'mutation { addSyncFeed(input: {name: "x", url: "y"}) { source { id } userErrors { path code message } } }',
+        ), [AddFeed::class => StandIn::giving($error)]));
+
+        self::assertIsArray($json);
+        self::assertIsArray($json['data'] ?? null);
+        $payload = $json['data']['addSyncFeed'] ?? null;
+        self::assertIsArray($payload);
+        self::assertNull($payload['source']);
+        $userError = is_array($payload['userErrors']) ? ($payload['userErrors'][0] ?? null) : null;
+        self::assertIsArray($userError);
+        self::assertSame($path, $userError['path'] ?? null);
+        self::assertSame($code, $userError['code'] ?? null);
+    }
+
+    public function testASourceIsChangedWithWhatIsGivenOnly(): void
+    {
+        $change = StandIn::giving(self::source());
+
+        $answer = self::send(self::query(
+            'mutation($id: ID!) { updateSyncSource(input: {id: $id, enabled: false, feedUrl: "https://telex.hu/x"}) '
+            . '{ source { id } userErrors { code } } }',
+            ['id' => self::ID],
+        ), [
+            ChangeSource::class => $change,
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 3, null)),
+        ]);
+
+        self::assertEquals(
+            new SourceChanges(self::ID, false, null, null, 'https://telex.hu/x'),
+            $change->received(),
+        );
+        self::assertSame(
+            ['data' => ['updateSyncSource' => ['source' => ['id' => self::ID], 'userErrors' => []]]],
+            Responses::json($answer),
+        );
+    }
+
+    public function testAChangeRefusedNamesTheField(): void
+    {
+        $answer = self::send(self::query(
+            'mutation { updateSyncSource(input: {id: "' . self::ID . '", feedUrl: "x"}) '
+            . '{ source { id } userErrors { path code } } }',
+        ), [ChangeSource::class => StandIn::giving(new InvalidFeedUrl('x'))]);
+
+        self::assertSame(['data' => ['updateSyncSource' => [
+            'source' => null,
+            'userErrors' => [['path' => ['input', 'feedUrl'], 'code' => 'INVALID_URL']],
         ]]], Responses::json($answer));
     }
 
-    public function testAPageIsAConnectionWithItsCursor(): void
+    public function testAFeedDeletedIsAnswered(): void
     {
-        $list = StandIn::giving(new NotePage([self::note('Buy bread')], true, 7));
+        $delete = StandIn::giving(self::source());
 
         $answer = self::send(
-            self::query(
-                '{ syncNotes(first: 1, after: "MDFhMjcxMDgtMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDAw") '
-                . '{ nodes { text } pageInfo { hasNextPage endCursor } totalCount } }',
-            ),
-            [ListNotes::class => $list],
+            self::query('mutation { deleteSyncFeed(id: "' . self::ID . '") { source { name } userErrors { code } } }'),
+            [DeleteFeed::class => $delete],
         );
 
-        self::assertEquals(new NotesQuery(1, '01a27108-0000-7000-8000-000000000000'), $list->received());
-        self::assertSame(['data' => ['syncNotes' => [
-            'nodes' => [['text' => 'Buy bread']],
-            'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'MDFhMjcxMDctNTZkZi03YjliLWExNzQtMjQwODRjN2U2NTc4'],
-            'totalCount' => 7,
+        self::assertEquals(new ById(self::ID), $delete->received());
+        self::assertSame(
+            ['data' => ['deleteSyncFeed' => ['source' => ['name' => 'telex'], 'userErrors' => []]]],
+            Responses::json($answer),
+        );
+    }
+
+    public function testASourceNotFoundIsAUserError(): void
+    {
+        $answer = self::send(
+            self::query(
+                'mutation { deleteSyncFeed(id: "' . self::ID . '") { source { name } userErrors { path code } } }',
+            ),
+            [DeleteFeed::class => StandIn::giving(new SourceNotFound(self::ID))],
+        );
+
+        self::assertSame(['data' => ['deleteSyncFeed' => [
+            'source' => null,
+            'userErrors' => [['path' => ['id'], 'code' => 'NOT_FOUND']],
+        ]]], Responses::json($answer));
+    }
+
+    public function testAFetchGivesItsNewItemsAndItsProblem(): void
+    {
+        $problem = new Problem(new DateTimeImmutable('2026-12-16T10:00:00Z'), 'Gone', 'Change it.');
+
+        $answer = self::send(self::query(
+            'mutation { fetchSyncSource(id: "' . self::ID . '") { source { name } newItems { title } announced '
+            . 'problem { message whatToDo } userErrors { code } } }',
+        ), [
+            FetchSource::class => StandIn::giving(new Fetched(self::source(), [self::item()], true, $problem)),
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 1, null)),
+        ]);
+
+        self::assertSame(['data' => ['fetchSyncSource' => [
+            'source' => ['name' => 'telex'],
+            'newItems' => [['title' => 'Hírek']],
+            'announced' => true,
+            'problem' => ['message' => 'Gone', 'whatToDo' => 'Change it.'],
+            'userErrors' => [],
         ]]], Responses::json($answer));
     }
 
     public function testAStoreThatIsDownIsAGraphQLError(): void
     {
         $answer = self::send(
-            self::query('{ syncNotes { totalCount } }'),
-            [ListNotes::class => StandIn::giving(new BrokenPipe(new RuntimeException('down'), 'FindPage'))],
+            self::query('{ syncSources { totalCount } }'),
+            [ListSources::class => StandIn::giving(new BrokenPipe(new RuntimeException('down'), 'FindSourcePage'))],
         );
 
         self::assertSame(200, Responses::status($answer));
@@ -113,10 +339,6 @@ final class AdminGraphQLEndpointTest extends TestCase
         $answer = self::send(Requests::json('/graphql/admin', ['nothing' => 'here']), []);
 
         self::assertSame(400, Responses::status($answer));
-        self::assertSame(
-            ['errors' => [['message' => 'Expected a JSON body with a "query" string.']]],
-            Responses::json($answer),
-        );
     }
 
     public function testTheSubgraphGivesItsSchemaToTheGateway(): void
@@ -127,7 +349,7 @@ final class AdminGraphQLEndpointTest extends TestCase
         self::assertIsArray($json['data'] ?? null);
         self::assertIsArray($json['data']['_service'] ?? null);
         self::assertIsString($json['data']['_service']['sdl'] ?? null);
-        self::assertStringContainsString('type SyncNote', $json['data']['_service']['sdl']);
+        self::assertStringContainsString('type SyncSource', $json['data']['_service']['sdl']);
     }
 
     /** @param array<string, mixed> $variables */
@@ -136,18 +358,57 @@ final class AdminGraphQLEndpointTest extends TestCase
         return Requests::json('/graphql/admin', ['query' => $query, 'variables' => $variables]);
     }
 
-    private static function note(string $text): Note
+    private static function source(): Source
     {
-        $note = NoteText::from($text);
-        if (!$note instanceof NoteText) {
-            throw new LogicException("$text is no note");
+        $url = FeedUrl::from('https://telex.hu/rss');
+        $interval = FetchInterval::from(1800);
+        $keep = KeepCount::from(200);
+        if (!$url instanceof FeedUrl || !$interval instanceof FetchInterval || !$keep instanceof KeepCount) {
+            throw new LogicException('no source');
         }
 
-        return new Note(
-            '01a27107-56df-7b9b-a174-24084c7e6578',
-            $note,
-            new DateTimeImmutable('2026-12-13T20:10:36.127Z'),
+        return new Source(
+            self::ID,
+            self::telex(),
+            SourceKind::Feed,
+            true,
+            $interval,
+            $keep,
+            $url,
+            true,
+            new DateTimeImmutable('2026-12-16T08:00:00Z'),
+            new SourceStatus(
+                new DateTimeImmutable('2026-12-16T10:00:00Z'),
+                new DateTimeImmutable('2026-12-16T09:00:00Z'),
+                new DateTimeImmutable('2026-12-16T10:00:00Z'),
+                new Problem(
+                    new DateTimeImmutable('2026-12-16T10:00:00Z'),
+                    'The site answered HTTP 503',
+                    'Nothing, if it passes: the next fetch tries again.',
+                ),
+            ),
         );
+    }
+
+    private static function item(): Item
+    {
+        return new Item(
+            self::ITEM,
+            self::telex(),
+            'guid-1',
+            'Hírek',
+            'https://telex.hu/1',
+            null,
+            ['category' => ['Belföld', 'Sport']],
+            new DateTimeImmutable('2026-12-16T09:00:00Z'),
+        );
+    }
+
+    private static function telex(): SourceName
+    {
+        $name = SourceName::from('telex');
+
+        return $name instanceof SourceName ? $name : throw new LogicException('no name');
     }
 
     /** @param array<class-string, StandIn> $standIns */

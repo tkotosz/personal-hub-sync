@@ -3,17 +3,85 @@ extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@
 "Point in time, UTC, ISO 8601 with milliseconds."
 scalar DateTime
 
-"A note: the example of a service made from the sync (replace it with the service's own data)."
-type SyncNote {
-  id: ID!
-  text: String!
-  createdAt: DateTime!
-  "When the service's own event consumer handled the note's sync.note.created event; null until then."
-  acknowledgedAt: DateTime
+"What reads a source."
+enum SyncSourceKind {
+  "Any RSS or Atom feed, added as data."
+  FEED
 }
 
-type SyncNoteConnection {
-  nodes: [SyncNote!]!
+"""
+A source the sync service follows. Its new items are announced as sync.item.received events, except
+on the first fetch that works after it was added or its URL changed (that fetch only fills the store).
+"""
+type SyncSource {
+  id: ID!
+  "Lowercase letters and digits, starting with a letter; rules match it as the events' data.source."
+  name: String!
+  kind: SyncSourceKind!
+  "Off: not fetched on schedule (fetchSyncSource still fetches it)."
+  enabled: Boolean!
+  "Seconds between fetches: 300 to 604800."
+  fetchEverySeconds: Int!
+  "How many items are kept, the newest: 1 to 1000. Items the source still lists are kept too."
+  keep: Int!
+  "A feed's URL; null for other kinds."
+  feedUrl: String
+  "Whether new items are announced: false until a fetch works after the source was added or its URL changed."
+  announcing: Boolean!
+  createdAt: DateTime!
+  status: SyncSourceStatus!
+  "How many items are kept from it now."
+  itemCount: Int!
+  "When the newest item kept was first seen; null with none."
+  newestItemAt: DateTime
+}
+
+"How a source's fetching goes."
+type SyncSourceStatus {
+  lastFetchAt: DateTime
+  lastSuccessAt: DateTime
+  "Since when its fetches fail; null while they work."
+  failingSince: DateTime
+  "The last fetch that failed (kept after later successes)."
+  lastProblem: SyncProblem
+}
+
+type SyncProblem {
+  at: DateTime!
+  message: String!
+  "What the owner can do about it."
+  whatToDo: String!
+}
+
+"An item kept from a source: an article, a video, a list entry."
+type SyncItem {
+  id: ID!
+  "The source's name."
+  source: String!
+  "The source's own id for the item (a feed's guid)."
+  sourceItemId: String!
+  title: String!
+  url: String
+  publishedAt: DateTime
+  "When the service first saw it."
+  firstSeenAt: DateTime!
+  "The source's other fields (a feed's author, category, summary), each with its texts."
+  fields: [SyncItemField!]!
+}
+
+type SyncItemField {
+  name: String!
+  values: [String!]!
+}
+
+type SyncSourceConnection {
+  nodes: [SyncSource!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type SyncItemConnection {
+  nodes: [SyncItem!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -29,22 +97,59 @@ type UserError @shareable {
   message: String!
 }
 
-type SyncNotePayload {
-  note: SyncNote
+type SyncSourcePayload {
+  source: SyncSource
   userErrors: [UserError!]!
 }
 
-input CreateSyncNoteInput {
-  "1 to 500 characters, not only spaces."
-  text: String!
+type FetchSyncSourcePayload {
+  source: SyncSource
+  "The items new to the source in this fetch, oldest first."
+  newItems: [SyncItem!]!
+  "Whether they were announced (sync.item.received): not on the source's first fetch."
+  announced: Boolean!
+  "Why the fetch failed; null when it worked."
+  problem: SyncProblem
+  userErrors: [UserError!]!
+}
+
+input AddSyncFeedInput {
+  "Lowercase letters and digits, starting with a letter, at most 30 characters; unique."
+  name: String!
+  "The feed's http or https URL."
+  url: String!
+  "Seconds between fetches: 300 to 604800."
+  fetchEverySeconds: Int = 1800
+  "How many items to keep, the newest: 1 to 1000."
+  keep: Int = 200
+}
+
+input UpdateSyncSourceInput {
+  id: ID!
+  "Leave out to keep each setting as it is."
+  enabled: Boolean
+  fetchEverySeconds: Int
+  keep: Int
+  "A feed's new URL: the next fetch that works only fills the store, it announces nothing."
+  feedUrl: String
 }
 
 type Query {
-  "Newest first."
-  syncNotes(first: Int = 20, after: String): SyncNoteConnection!
+  "The sources, oldest first."
+  syncSources(first: Int = 20, after: String): SyncSourceConnection!
+  syncSource(id: ID!): SyncSource
+  "Items kept, newest first (by when they were first seen); one source's when named, those first seen at or after since when given."
+  syncItems(first: Int = 20, after: String, source: String, since: DateTime): SyncItemConnection!
+  syncItem(id: ID!): SyncItem
 }
 
 type Mutation {
-  "Writes a note and announces it (sync.note.created)."
-  createSyncNote(input: CreateSyncNoteInput!): SyncNotePayload!
+  "Follows a feed: fetched at once by the next schedule round; its first fetch only fills the store."
+  addSyncFeed(input: AddSyncFeedInput!): SyncSourcePayload!
+  "Switches a source on or off, or changes its settings."
+  updateSyncSource(input: UpdateSyncSourceInput!): SyncSourcePayload!
+  "Stops following a feed and deletes every item kept from it."
+  deleteSyncFeed(id: ID!): SyncSourcePayload!
+  "Fetches a source now, whether it is on or not."
+  fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }

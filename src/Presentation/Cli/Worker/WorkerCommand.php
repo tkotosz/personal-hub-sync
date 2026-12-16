@@ -13,13 +13,13 @@ use Turnout\Pipeline\Answer;
 use Turnout\Pipeline\Pipeline;
 
 /**
- * `worker:run`: what the `-worker` container runs: rounds of sending the outbox and handling the
- * events waiting, until stopped (Ctrl+C, or SIGTERM: exit code 143). Its rounds are logged, not
+ * `worker:run`: what the `-worker` container runs: rounds of sending the outbox, and the sources
+ * due fetched, until stopped (Ctrl+C, or SIGTERM: exit code 143). Its rounds are logged, not
  * written: the container's log lines are JSON.
  *
  * @implements AnswersQuestions<WorkerInput>
  */
-#[Command('worker:run', 'Sends the outbox and handles waiting events, round after round, until stopped')]
+#[Command('worker:run', 'Sends the outbox and fetches the sources due, round after round, until stopped')]
 final readonly class WorkerCommand implements AnswersQuestions
 {
     /** @return Pipeline<WorkerInput, Outcome, never> */
