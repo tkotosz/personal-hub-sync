@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
-use App\Application\ListExports\ReadModel\ListedExports;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
 use App\Domain\Imdb;
-use App\Domain\Notices;
 use App\Domain\Items;
+use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
-use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\TestClock;
 use PDO;

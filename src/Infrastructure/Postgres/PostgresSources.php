@@ -32,7 +32,8 @@ use function Safe\preg_match;
 final readonly class PostgresSources implements Sources, ListedSources
 {
     private const string COLUMNS
-        = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing, state, fetch_asked';
+        = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing, state,'
+        . ' fetch_asked';
 
     public function __construct(private PDO $pdo)
     {

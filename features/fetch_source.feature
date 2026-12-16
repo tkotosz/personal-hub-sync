@@ -11,6 +11,8 @@ Feature: Fetch a source
       lists: one dropped while still listed would come back as new.
     - A fetch that fails keeps the problem in the source's status, with what to do about it, and
       keeps nothing. The next fetch that works ends the failing; the last problem stays readable.
+    - A feed that keeps failing for a day is told to the owner (a push), once for the whole failing
+      streak; a site down for an hour is not.
 
   Feeds list their items newest first, as feeds do.
 
@@ -67,6 +69,21 @@ Feature: Fetch a source
     When the source "telex" is fetched
     Then the source "telex" is not failing
     And its last problem says "The feed is not at this address any more (HTTP 404)"
+
+  Scenario: A feed failing for a day is told to the owner once
+    Given the feed of "telex" is gone
+    And the source "telex" was fetched
+    And a day passed
+    When the source "telex" is fetched
+    Then the owner is told "telex: The feed is not at this address any more (HTTP 404)"
+    When the source "telex" is fetched
+    Then the owner was told only once
+
+  Scenario: A feed failing for less than a day is not told
+    Given the feed of "telex" is gone
+    And the source "telex" was fetched
+    When the source "telex" is fetched
+    Then the owner was told nothing
 
   Scenario: A source not followed is not fetched
     When a source that is not followed is fetched

@@ -43,7 +43,8 @@ final readonly class PostgresExports implements Exports, ListedExports
                 $this->pdo->beginTransaction();
             }
             $this->pdo->prepare(
-                'INSERT INTO exports (id, source_id, name, file_id, path, rows, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO exports (id, source_id, name, file_id, path, rows, received_at)'
+                . ' VALUES (?, ?, ?, ?, ?, ?, ?)',
             )->execute([$kept->id, $source->id, $kept->name, $file->id, $file->path, $kept->rows, Times::write($at)]);
             if ($source->announcing) {
                 $this->events->record('sync.export.received', $kept->id, ExportReceived::data($kept));
@@ -56,8 +57,8 @@ final readonly class PostgresExports implements Exports, ListedExports
                 $this->pdo->commit();
             }
         } catch (Throwable $exception) {
-            if ($own && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+            if ($own) {
+                $this->rollBackOwn();
             }
             throw new RuntimeException('The export could not be saved: ' . $exception->getMessage(), 0, $exception);
         }
@@ -74,7 +75,10 @@ final readonly class PostgresExports implements Exports, ListedExports
             $values['source'] = $source;
         }
         $filter = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
-        $total = $this->rows("SELECT COUNT(*) AS total FROM exports e JOIN sources s ON s.id = e.source_id$filter", $values);
+        $total = $this->rows(
+            "SELECT COUNT(*) AS total FROM exports e JOIN sources s ON s.id = e.source_id$filter",
+            $values,
+        );
         if ($afterId !== null && preg_match('/^[0-9a-f-]{36}$/i', $afterId) === 1) {
             $where[] = 'e.id < CAST(:after AS uuid)';
             $values['after'] = $afterId;
@@ -147,5 +151,13 @@ final readonly class PostgresExports implements Exports, ListedExports
             is_numeric($row['rows'] ?? null) ? (int) $row['rows'] : 0,
             $at,
         );
+    }
+
+    /** The transaction this store opened, rolled back (beginTransaction may have failed: then none is open). */
+    private function rollBackOwn(): void
+    {
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
     }
 }

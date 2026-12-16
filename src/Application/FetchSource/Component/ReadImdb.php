@@ -46,6 +46,8 @@ final readonly class ReadImdb
     /** A CSV's rows below its header line (quoted line breaks inside a field are rare in IMDb's exports, and only counted). */
     private static function rows(string $csv): int
     {
-        return max(0, count(array_filter(explode("\n", trim($csv)), static fn (string $l): bool => trim($l) !== '')) - 1);
+        $lines = array_filter(explode("\n", trim($csv)), static fn (string $line): bool => trim($line) !== '');
+
+        return max(0, count($lines) - 1);
     }
 }

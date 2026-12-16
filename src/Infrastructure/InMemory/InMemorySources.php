@@ -60,13 +60,19 @@ final class InMemorySources implements Sources, ListedSources
      */
     public function addImdb(DateTimeImmutable $at): Source
     {
+        $name = SourceName::from('imdb');
+        $interval = FetchInterval::from(86400);
+        $keep = KeepCount::from(30);
+        if (!$name instanceof SourceName || !$interval instanceof FetchInterval || !$keep instanceof KeepCount) {
+            throw new LogicException('The imdb source has no valid settings');
+        }
         $source = new Source(
             '01a28000-0000-7000-8000-000000000001',
-            SourceName::from('imdb') instanceof SourceName ? SourceName::from('imdb') : throw new LogicException('imdb'),
+            $name,
             SourceKind::Imdb,
             false,
-            FetchInterval::from(86400) instanceof FetchInterval ? FetchInterval::from(86400) : throw new LogicException('daily'),
-            KeepCount::from(30) instanceof KeepCount ? KeepCount::from(30) : throw new LogicException('30'),
+            $interval,
+            $keep,
             null,
             ItemLink::Link,
             false,
@@ -95,7 +101,10 @@ final class InMemorySources implements Sources, ListedSources
 
     public function all(): array
     {
-        return array_values($this->sources);
+        $all = array_values($this->sources);
+        usort($all, static fn (Source $a, Source $b): int => strcmp($a->id, $b->id));
+
+        return $all;
     }
 
     public function save(Source $source): void

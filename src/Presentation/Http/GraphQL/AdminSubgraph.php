@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Presentation\Http\GraphQL;
 
 use App\Application\AddFeed\AddFeed;
-use App\Application\AskFetch\AskFetch;
 use App\Application\AddFeed\Data\NewFeed;
+use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
 use App\Application\DeleteFeed\DeleteFeed;
@@ -227,6 +227,10 @@ final class AdminSubgraph
                 0,
                 $source->exception,
             ),
+            $source instanceof NotAFeed => [
+                'source' => null,
+                'userErrors' => [self::notAFeed($source, ['input', 'feedUrl'])],
+            ],
             default => ['source' => null, 'userErrors' => [self::userError($source, 'feedUrl')]],
         };
     }
@@ -278,7 +282,15 @@ final class AdminSubgraph
                 false,
                 [],
             ),
-            $fetched instanceof SourceNotFound => self::fetched(null, [], [], false, null, false, [self::notFound(['id'])]),
+            $fetched instanceof SourceNotFound => self::fetched(
+                null,
+                [],
+                [],
+                false,
+                null,
+                false,
+                [self::notFound(['id'])],
+            ),
             $fetched instanceof BrokenPipe => throw new RuntimeException(
                 'The source could not be fetched',
                 0,
@@ -322,7 +334,7 @@ final class AdminSubgraph
      * @return array{path: list<string>, code: string, message: string}
      */
     private static function userError(
-        InvalidSourceName|InvalidFeedUrl|InvalidFetchInterval|InvalidKeepCount|SourceNameTaken|SourceNotFound|NotAFeed $error,
+        InvalidSourceName|InvalidFeedUrl|InvalidFetchInterval|InvalidKeepCount|SourceNameTaken|SourceNotFound $error,
         string $urlField,
     ): array {
         return match (true) {
@@ -353,7 +365,6 @@ final class AdminSubgraph
                 'message' => "A source named {$error->name->asString()} exists already.",
             ],
             $error instanceof SourceNotFound => self::notFound(['input', 'id']),
-            $error instanceof NotAFeed => self::notAFeed($error, ['input', $urlField]),
         };
     }
 
@@ -366,7 +377,8 @@ final class AdminSubgraph
         return [
             'path' => $path,
             'code' => 'NOT_A_FEED',
-            'message' => "{$error->name->asString()} is no feed: it has no feed URL and is not deleted (switch it off instead).",
+            'message' => "{$error->name->asString()} is no feed: it has no feed URL and is not deleted (switch it off"
+                . ' instead).',
         ];
     }
 

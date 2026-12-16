@@ -44,7 +44,8 @@ final class InMemoryImdb implements Imdb
     {
         $this->check = new FetchProblem(
             'IMDb refused the login: the cookie has expired or was logged out',
-            'Log in on imdb.com, copy the cookie again and paste it into the IMDb connection on the Connections screen.',
+            'Log in on imdb.com, copy the cookie again and paste it into the IMDb connection on the Connections'
+            . ' screen.',
             true,
         );
     }
@@ -54,7 +55,7 @@ final class InMemoryImdb implements Imdb
         return $this->check;
     }
 
-    public function export(ImdbList $list, ImdbCheck $check): string|FetchProblem
+    public function export(ImdbList $list, ImdbCheck $check): string
     {
         $this->exported[] = $list->value;
 

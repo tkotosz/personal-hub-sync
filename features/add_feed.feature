@@ -27,12 +27,12 @@ Feature: Add a feed
     Given the owner added the feed "telex" at "https://telex.hu/rss"
     When the owner adds the feed "telex" at "https://telex.hu/other"
     Then the feed is refused: the name is taken
-    And only one source is followed
+    And only one feed is followed
 
   Scenario Outline: Values that are not a feed's are refused
     When the owner adds the feed "<name>" at "<url>", fetched every <seconds> seconds, keeping <keep> items
     Then the feed is refused: <reason>
-    And no source is followed
+    And no feed is followed
 
     Examples:
       | name  | url                  | seconds | keep | reason                    |

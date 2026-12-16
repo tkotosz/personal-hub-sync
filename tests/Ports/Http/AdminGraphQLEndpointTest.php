@@ -6,11 +6,15 @@ namespace App\Tests\Ports\Http;
 
 use App\Application\AddFeed\AddFeed;
 use App\Application\AddFeed\Data\NewFeed;
+use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
 use App\Application\DeleteFeed\DeleteFeed;
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\FetchSource;
+use App\Application\ListExports\Data\ExportsQuery;
+use App\Application\ListExports\ListExports;
+use App\Application\ListExports\ReadModel\ExportPage;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
 use App\Application\ListItems\ReadModel\ItemPage;
@@ -21,6 +25,7 @@ use App\Application\ListSources\ReadModel\SourcePage;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\InvalidFeedUrl;
@@ -31,7 +36,9 @@ use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
 use App\Domain\KeepCount;
+use App\Domain\NotAFeed;
 use App\Domain\Problem;
+use App\Domain\SavedFile;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
@@ -322,6 +329,76 @@ final class AdminGraphQLEndpointTest extends TestCase
         ]]], Responses::json($answer));
     }
 
+    public function testExportsAreAConnectionOfOneSource(): void
+    {
+        $list = StandIn::giving(new ExportPage([new Export(
+            self::ITEM,
+            self::sourceNamed('imdb'),
+            'ratings',
+            new SavedFile('file-1', 'sync/imdb/exports/2026-12-16-090000-ratings.csv'),
+            1452,
+            new DateTimeImmutable('2026-12-16T09:00:00Z'),
+        )], false, 1));
+
+        $answer = self::send(
+            self::query(
+                '{ syncExports(source: "imdb") { nodes { id source export fileId path rows receivedAt } totalCount } }',
+            ),
+            [ListExports::class => $list],
+        );
+
+        self::assertEquals(new ExportsQuery(20, null, 'imdb'), $list->received());
+        self::assertSame(['data' => ['syncExports' => ['nodes' => [[
+            'id' => self::ITEM,
+            'source' => 'imdb',
+            'export' => 'ratings',
+            'fileId' => 'file-1',
+            'path' => 'sync/imdb/exports/2026-12-16-090000-ratings.csv',
+            'rows' => 1452,
+            'receivedAt' => '2026-12-16T09:00:00.000Z',
+        ]], 'totalCount' => 1]]], Responses::json($answer));
+    }
+
+    public function testAnExportSourceIsAskedToFetchNotFetchedWhileTheRequestWaits(): void
+    {
+        $imdb = self::imdbSource();
+        $ask = StandIn::giving($imdb->askedToFetch());
+
+        $answer = self::send(self::query(
+            'mutation { fetchSyncSource(id: "' . $imdb->id . '")'
+            . ' { source { name kind connection } queued newExports { id } '
+            . 'announced userErrors { code } } }',
+        ), [
+            ShowSource::class => StandIn::giving(new ListedSource($imdb, 0, null)),
+            AskFetch::class => $ask,
+            FetchSource::class => StandIn::giving(new BrokenPipe(new RuntimeException('not this one'), 'Fetch')),
+        ]);
+
+        self::assertEquals(new ById($imdb->id), $ask->received());
+        self::assertSame(['data' => ['fetchSyncSource' => [
+            'source' => ['name' => 'imdb', 'kind' => 'IMDB', 'connection' => 'imdb'],
+            'queued' => true,
+            'newExports' => [],
+            'announced' => false,
+            'userErrors' => [],
+        ]]], Responses::json($answer));
+    }
+
+    public function testACodedSourceIsNoFeed(): void
+    {
+        $answer = self::send(
+            self::query(
+                'mutation { deleteSyncFeed(id: "' . self::ID . '") { source { name } userErrors { path code } } }',
+            ),
+            [DeleteFeed::class => StandIn::giving(new NotAFeed(self::sourceNamed('imdb')))],
+        );
+
+        self::assertSame(['data' => ['deleteSyncFeed' => [
+            'source' => null,
+            'userErrors' => [['path' => ['id'], 'code' => 'NOT_A_FEED']],
+        ]]], Responses::json($answer));
+    }
+
     public function testAStoreThatIsDownIsAGraphQLError(): void
     {
         $answer = self::send(
@@ -404,6 +481,35 @@ final class AdminGraphQLEndpointTest extends TestCase
             ['category' => ['Belföld', 'Sport']],
             new DateTimeImmutable('2026-12-16T09:00:00Z'),
         );
+    }
+
+    private static function imdbSource(): Source
+    {
+        $interval = FetchInterval::from(86400);
+        $keep = KeepCount::from(30);
+        if (!$interval instanceof FetchInterval || !$keep instanceof KeepCount) {
+            throw new LogicException('no source');
+        }
+
+        return new Source(
+            '01a28000-0000-7000-8000-000000000001',
+            self::sourceNamed('imdb'),
+            SourceKind::Imdb,
+            false,
+            $interval,
+            $keep,
+            null,
+            ItemLink::Link,
+            false,
+            new DateTimeImmutable('2026-12-16T08:00:00Z'),
+        );
+    }
+
+    private static function sourceNamed(string $name): SourceName
+    {
+        $sourceName = SourceName::from($name);
+
+        return $sourceName instanceof SourceName ? $sourceName : throw new LogicException("no $name");
     }
 
     private static function telex(): SourceName

@@ -7,8 +7,8 @@ namespace App\Application\FetchSource\Component;
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\Data\Read;
 use App\Domain\Exports;
-use App\Domain\Files;
 use App\Domain\FetchProblem;
+use App\Domain\Files;
 use App\Domain\IncomingExports;
 use App\Domain\Items;
 use App\Domain\Notices;
@@ -41,13 +41,21 @@ final readonly class KeepWhatCame
         $now = $this->clock->now();
         $outcome = $read->outcome;
         if ($outcome instanceof FetchProblem) {
-            return $this->failed($read->source, new Problem($now, $outcome->message, $outcome->whatToDo, $outcome->ownerMustAct));
+            return $this->failed(
+                $read->source,
+                new Problem($now, $outcome->message, $outcome->whatToDo, $outcome->ownerMustAct),
+            );
         }
         if ($outcome instanceof IncomingExports) {
             $kept = [];
             foreach ($outcome->exports as $export) {
                 $file = $this->files->save(
-                    sprintf('sync/%s/exports/%s-%s.csv', $read->source->name->asString(), $now->format('Y-m-d-His'), $export->name),
+                    sprintf(
+                        'sync/%s/exports/%s-%s.csv',
+                        $read->source->name->asString(),
+                        $now->format('Y-m-d-His'),
+                        $export->name,
+                    ),
                     $export->content,
                     'text/csv',
                 );

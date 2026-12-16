@@ -15,8 +15,11 @@ use JsonException;
 use PersonalHub\Sdk\Connections\Connections;
 use PersonalHub\Sdk\Connections\ConnectionsUnavailable;
 use PersonalHub\Sdk\Connections\NoCredential;
+use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+use function Safe\preg_match;
 
 /**
  * The owner's IMDb account through IMDb's website GraphQL API (`plans/imdb-spike-findings.md`),
@@ -77,19 +80,25 @@ final readonly class HttpImdb implements Imdb
 
     public function export(ImdbList $list, ImdbCheck $check): string|FetchProblem
     {
-        $started = new DateTimeImmutable();
+        $started = new SafeDateTimeImmutable();
         $answer = $list === ImdbList::Ratings
-            ? $this->graphql('StartRatingsExport', 'mutation StartRatingsExport { createRatingsExport { status { id } } }')
+            ? $this->graphql(
+                'StartRatingsExport',
+                'mutation StartRatingsExport { createRatingsExport { status { id } } }',
+            )
             : $this->graphql(
                 'StartListExport',
-                'mutation StartListExport($listId: ID!) { createListExport(input: {listId: $listId}) { status { id } } }',
+                'mutation StartListExport($listId: ID!)'
+                . ' { createListExport(input: {listId: $listId}) { status { id } } }',
                 ['listId' => $check->watchlistId],
             );
         if ($answer instanceof FetchProblem) {
             return $answer;
         }
         $created = $answer[$list === ImdbList::Ratings ? 'createRatingsExport' : 'createListExport'] ?? null;
-        $status = is_array($created) && is_array($created['status'] ?? null) ? ($created['status']['id'] ?? null) : null;
+        $status = is_array($created) && is_array($created['status'] ?? null)
+            ? ($created['status']['id'] ?? null)
+            : null;
         if ($status !== 'PROCESSING' && $status !== 'READY') {
             return self::changed("IMDb did not start the $list->value export");
         }
@@ -152,7 +161,10 @@ final readonly class HttpImdb implements Imdb
     private function download(string $url, ImdbList $list): string|FetchProblem
     {
         try {
-            $response = $this->http->request('GET', $url, ['timeout' => 60, 'headers' => ['User-Agent' => self::USER_AGENT]]);
+            $response = $this->http->request('GET', $url, [
+                'timeout' => 60,
+                'headers' => ['User-Agent' => self::USER_AGENT],
+            ]);
             if ($response->getStatusCode() !== 200) {
                 return self::changed("the $list->value export's download answered HTTP {$response->getStatusCode()}");
             }
@@ -207,7 +219,11 @@ final readonly class HttpImdb implements Imdb
             return $headers;
         }
         try {
-            $response = $this->http->request('GET', self::API, ['headers' => $headers, 'query' => $query, 'timeout' => 30]);
+            $response = $this->http->request('GET', self::API, [
+                'headers' => $headers,
+                'query' => $query,
+                'timeout' => 30,
+            ]);
 
             return self::data($response->getStatusCode(), $response->getContent(false));
         } catch (ExceptionInterface $exception) {
@@ -233,7 +249,9 @@ final readonly class HttpImdb implements Imdb
         }
         $data = is_array($answer) ? ($answer['data'] ?? null) : null;
         if (!is_array($data) || $errors !== []) {
-            return self::changed("IMDb answered HTTP $status: " . ($first === '' ? 'no data' : mb_substr($first, 0, 160)));
+            $what = $first === '' ? 'no data' : mb_substr($first, 0, 160);
+
+            return self::changed("IMDb answered HTTP $status: $what");
         }
 
         return $data;
@@ -256,7 +274,7 @@ final readonly class HttpImdb implements Imdb
         if ($cookie === '') {
             return self::refused();
         }
-        $session = preg_match('/(?:^|;\s*)session-id=([^;]+)/', $cookie, $match) === 1 ? $match[1] : '';
+        $session = preg_match('/(?:^|;\s*)session-id=([^;]+)/', $cookie, $match) === 1 ? ($match[1] ?? '') : '';
 
         return [
             'Cookie' => $cookie,
@@ -273,7 +291,7 @@ final readonly class HttpImdb implements Imdb
     private static function time(mixed $value): int
     {
         try {
-            return is_string($value) ? new DateTimeImmutable($value)->getTimestamp() : 0;
+            return is_string($value) ? new SafeDateTimeImmutable($value)->getTimestamp() : 0;
         } catch (Exception) {
             return 0;
         }
@@ -283,7 +301,8 @@ final readonly class HttpImdb implements Imdb
     {
         return new FetchProblem(
             'IMDb refused the login: the cookie has expired or was logged out',
-            'Log in on imdb.com, copy the cookie again and paste it into the IMDb connection on the Connections screen.',
+            'Log in on imdb.com, copy the cookie again and paste it into the IMDb connection on the Connections'
+            . ' screen.',
             true,
         );
     }

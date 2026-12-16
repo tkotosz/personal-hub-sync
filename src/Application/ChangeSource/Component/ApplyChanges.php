@@ -12,7 +12,8 @@ use App\Domain\SourceNotFound;
 use App\Domain\Sources;
 
 /**
- * The source found and its settings changed and saved (a feed URL and item link only a feed's). A smaller keep count takes effect at the
+ * The source found and its settings changed and saved (a feed URL and item link only a feed's). A
+ * smaller keep count takes effect at the
  * next fetch, when the items the source still lists are known (`Items::keepNew()`). The store can
  * be down: that throws.
  */
