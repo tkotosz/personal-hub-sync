@@ -36,6 +36,13 @@ A source is read by an adapter of its kind. Two kinds so far:
   `status`, `score`, `progress`, `total`, `startDate`, `finishDate`, `timesAgain`, `updatedAt`).
   A rule applies each to media.
 
+- **Steam** (`steam`, coded, off until switched on): the owner's games through Steam's Web API
+  (`IPlayerService/GetOwnedGames`) with the owner's key and SteamID64 (the Steam connection; the
+  profile's game details public). Each fetch (daily) reads every game with its minutes played; a
+  game is an item whose source id carries its playtime (`app:570@120`), so a game played since, or
+  new, is announced and an unplayed one is not; its fields: `appId`, `name`, `playtimeMinutes`,
+  `lastPlayed`. A rule applies each to media.
+
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
 days; 30 minutes by default), and keeps its newest `keep` items (1 to 1000; 200 by default) and

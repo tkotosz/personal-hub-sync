@@ -9,6 +9,7 @@ use App\Tests\Application\DeleteFeedContext;
 use App\Tests\Application\FetchImdbContext;
 use App\Tests\Application\FetchMyAnimeListContext;
 use App\Tests\Application\FetchSourceContext;
+use App\Tests\Application\FetchSteamContext;
 use App\Tests\Application\FindDueSourcesContext;
 use App\Tests\Application\SourcesContext;
 use App\Tests\TestContainer;
@@ -35,6 +36,7 @@ return new Config()->withProfile(
             FindDueSourcesContext::class,
             FetchImdbContext::class,
             FetchMyAnimeListContext::class,
+            FetchSteamContext::class,
             AskFetchContext::class,
         ),
     ),

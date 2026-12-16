@@ -52,6 +52,7 @@ final class StoresTest extends TestCase
     /** the coded source the migration adds */
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
     private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
+    private const string STEAM = '01a28000-0000-7000-8000-000000000003';
 
     private static ?PDO $pdo = null;
 
@@ -118,7 +119,7 @@ final class StoresTest extends TestCase
             $sources->find($telex->id)?->state,
         );
         self::assertSame(
-            [$telex->id, self::IMDB, self::MYANIMELIST],
+            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -144,11 +145,11 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(4, $page->totalCount);
+        self::assertSame(5, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
         self::assertSame(
-            [$hvg->id, self::IMDB, self::MYANIMELIST],
+            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);

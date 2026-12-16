@@ -13,6 +13,7 @@ use App\Domain\Items;
 use App\Domain\MyAnimeList;
 use App\Domain\Notices;
 use App\Domain\Sources;
+use App\Domain\Steam;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
@@ -24,6 +25,7 @@ use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
+use App\Infrastructure\Steam\HttpSteam;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
@@ -107,6 +109,18 @@ return [
         static function (int $seconds): void {
             sleep($seconds);
         },
+    ),
+
+    // the owner's Steam games, with the key and SteamID64 of the steam connection (the key in the
+    // URL's query: a client without a logger)
+    Steam::class => static fn (Container $c): Steam => new HttpSteam(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
     ),
 
     // the owner's public MyAnimeList lists, with the client id of the myanimelist connection

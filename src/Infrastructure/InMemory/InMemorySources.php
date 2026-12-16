@@ -56,13 +56,15 @@ final class InMemorySources implements Sources, ListedSources
 
     /**
      * The coded sources as the migrations add them (`migrations/003-exports.sql`,
-     * `004-myanimelist.sql`): off, daily; `imdb` keeping 30 exports, `myanimelist` 1000 versions.
+     * `004-myanimelist.sql`, `005-steam.sql`): off, daily; `imdb` keeping 30 exports, `myanimelist`
+     * and `steam` 1000 versions.
      * The tests' container adds them, as the database has them.
      */
     public function addCoded(DateTimeImmutable $at): void
     {
         $this->addOne('01a28000-0000-7000-8000-000000000001', 'imdb', SourceKind::Imdb, 30, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000002', 'myanimelist', SourceKind::MyAnimeList, 1000, $at);
+        $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
     }
 
     /** @param non-empty-string $id */
