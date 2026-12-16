@@ -8,15 +8,20 @@ use App\Application\FetchSource\Data\Read;
 use App\Domain\FeedReader;
 use App\Domain\Source;
 use App\Domain\SourceKind;
+use App\Domain\Steam;
 use RuntimeException;
 
-/** The source read by what reads its kind (a feed by the feed reader, IMDb by `ReadImdb`, MyAnimeList by `ReadMyAnimeList`). */
+/**
+ * The source read by what reads its kind: a feed by the feed reader, IMDb by `ReadImdb`,
+ * MyAnimeList by `ReadMyAnimeList`, Steam by its games list.
+ */
 final readonly class ReadSource
 {
     public function __construct(
         private FeedReader $feeds,
         private ReadImdb $imdb,
         private ReadMyAnimeList $myAnimeList,
+        private Steam $steam,
     ) {
     }
 
@@ -30,6 +35,7 @@ final readonly class ReadSource
             ),
             SourceKind::Imdb => ($this->imdb)($source),
             SourceKind::MyAnimeList => ($this->myAnimeList)($source),
+            SourceKind::Steam => $this->steam->ownedGames(),
         });
     }
 }

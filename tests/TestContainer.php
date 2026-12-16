@@ -15,6 +15,7 @@ use App\Domain\Items;
 use App\Domain\MyAnimeList;
 use App\Domain\Notices;
 use App\Domain\Sources;
+use App\Domain\Steam;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -23,6 +24,7 @@ use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryMyAnimeList;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
+use App\Infrastructure\InMemory\InMemorySteam;
 use App\Tests\Support\TestClock;
 use PDO;
 use Psr\Clock\ClockInterface;
@@ -65,6 +67,7 @@ final class TestContainer
         $imdb = new InMemoryImdb();
         $notices = new InMemoryNotices();
         $myAnimeList = new InMemoryMyAnimeList();
+        $steam = new InMemorySteam();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -85,6 +88,8 @@ final class TestContainer
             InMemoryNotices::class => $notices,
             InMemoryMyAnimeList::class => $myAnimeList,
             MyAnimeList::class => $myAnimeList,
+            InMemorySteam::class => $steam,
+            Steam::class => $steam,
             Notices::class => $notices,
             TestClock::class => $clock,
             ClockInterface::class => $clock,

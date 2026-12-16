@@ -1,10 +1,12 @@
 # What sync needs of personal-hub's connections service (its contract/connections.md): the owner
 # pastes the imdb.com cookie on the admin app's Connections screen and grants it to sync, which
 # reads the owner's ratings and watchlist with it (the imdb source); and the owner's MyAnimeList app's
-# client id with the username, for the owner's public lists (the myanimelist source).
+# client id with the username, for the owner's public lists (the myanimelist source); and the owner's
+# Steam Web API key with the SteamID64, for the owner's games (the steam source).
 uses:
   imdb: {}
   myanimelist: {}
+  steam: {}
 providers:
   imdb:
     name: IMDb login
@@ -20,3 +22,11 @@ providers:
       # the client id of the owner's app on MyAnimeList (Account → API); not to be disclosed
       - { name: client_id, label: Client ID, secret: true }
       - { name: username, label: MyAnimeList username, secret: false }
+  steam:
+    name: Steam Web API key
+    kind: fields
+    fields:
+      # the key from https://steamcommunity.com/dev/apikey (kept confidential, Steam's terms)
+      - { name: key, label: Steam Web API key, secret: true }
+      # the 17-digit SteamID64 of the owner's account
+      - { name: steamid, label: SteamID64, secret: false }

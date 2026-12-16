@@ -6,14 +6,15 @@ namespace App\Domain;
 
 /**
  * What reads a source: the feed adapter (any RSS or Atom feed, set up as data; its fetches give
- * items), or a coded adapter (`imdb`: its fetches give exports, files; `myanimelist`: items, one
- * per change of a list entry).
+ * items), or a coded adapter (`imdb`: its fetches give exports, files; `myanimelist` and
+ * `steam`: items, one per change of a list entry or a game).
  */
 enum SourceKind: string
 {
     case Feed = 'feed';
     case Imdb = 'imdb';
     case MyAnimeList = 'myanimelist';
+    case Steam = 'steam';
 
     /** Whether its fetches give exports (files) rather than items. */
     public function givesExports(): bool
@@ -28,6 +29,7 @@ enum SourceKind: string
             self::Feed => null,
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',
+            self::Steam => 'steam',
         };
     }
 }
