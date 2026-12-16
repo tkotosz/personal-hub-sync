@@ -35,6 +35,10 @@ Feature: Change a source
     Then nothing is announced
     And the source "telex" is announcing
 
+  Scenario: imdb takes no feed URL
+    When the owner moves the source "imdb" to "https://example.org/feed"
+    Then it is refused: imdb is no feed
+
   Scenario: A source not followed is not changed
     When the owner switches a source that is not followed off
     Then the source is not found

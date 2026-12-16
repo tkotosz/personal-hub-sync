@@ -6,7 +6,8 @@ Feature: Find the sources due
   Rules:
     - A source that is on is due when it was never fetched, or its interval has passed since its
       last fetch, whether that fetch worked or not.
-    - A source that is off is never due.
+    - A source that is off is never due, unless the owner asked to fetch it (an export source's
+      "Fetch now": IMDb prepares an export for minutes, so the schedule makes it).
 
   Background:
     Given the owner added the feed "telex" at "https://telex.hu/rss"
@@ -24,6 +25,13 @@ Feature: Find the sources due
   Scenario: A fetch that failed counts as a fetch
     Given the feed of "telex" is gone
     And the source "telex" was fetched
+    Then no source is due
+
+  Scenario: A fetch asked for is due at once, even when the source is off
+    Given the source "telex" was fetched
+    When the owner asks to fetch "imdb"
+    Then the sources due are "imdb"
+    When the source "imdb" is fetched
     Then no source is due
 
   Scenario: A source that is off is never due

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use App\Application\ListExports\ReadModel\ExportPage;
+use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ItemPage;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
 use BackedEnum;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use DOMDocument;
@@ -19,6 +22,7 @@ use DOMXPath;
 use Exception;
 use InvalidArgumentException;
 use JsonException;
+use LogicException;
 use PDO;
 use PDOException;
 use PHPat\Selector\Selector;
@@ -92,6 +96,12 @@ final class Layers
                 Selector::classname(SourcePage::class),
                 Selector::classname(ListedItems::class),
                 Selector::classname(ItemPage::class),
+                Selector::classname(ListedExports::class),
+                Selector::classname(ExportPage::class),
+                // the IMDb login, from the connections service (the SDK's client); IMDb's pauses
+                Selector::inNamespace('PersonalHub\Sdk\Connections'),
+                Selector::classname(Closure::class),
+                Selector::classname(LogicException::class),
                 // feeds read from the web and parsed (no entity expanded, nothing loaded while parsing)
                 Selector::inNamespace('Symfony\Contracts\HttpClient'),
                 Selector::classname(DOMDocument::class),

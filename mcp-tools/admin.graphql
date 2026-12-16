@@ -2,10 +2,10 @@
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
 query SyncSources($first: Int = 50, $after: String)
-@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, …), oldest first: each with its id, name, settings, how many items are kept, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items.") {
+@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED gives items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
-      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt
+      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection fetchAsked
       status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
     }
     pageInfo { hasNextPage endCursor }
@@ -29,12 +29,23 @@ query SyncGet($id: ID!)
   }
 }
 
+query SyncExports($source: String, $first: Int = 20, $after: String)
+@mcpTool(name: "sync_exports", description: "The exports the hub brought in from its export sources (the owner's IMDb ratings and watchlist), newest first; one source's when `source` names it (imdb). Each with which export, the file's id and path in the hub's files when it was written (a rule usually moves it on to media), its rows and when it came.") {
+  syncExports(source: $source, first: $first, after: $after) {
+    nodes { id source export fileId path rows receivedAt }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
 mutation SyncFetchNow($id: ID!)
-@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed.") {
+@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items or exports new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed. An export source (imdb) is not fetched while you wait: `queued` is true and the fetch is made within a minute; read the result later with sync_sources and sync_exports.") {
   fetchSyncSource(id: $id) {
     source { id name status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } } }
     newItems { id title url publishedAt }
+    newExports { id export path rows receivedAt }
     announced
+    queued
     problem { at message whatToDo }
     userErrors { path code message }
   }

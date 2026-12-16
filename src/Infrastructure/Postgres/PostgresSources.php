@@ -19,17 +19,21 @@ use App\Domain\Sources;
 use App\Domain\SourceStatus;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
+use JsonException;
 use PDO;
 use PDOException;
 use RuntimeException;
 
+use function Safe\json_decode;
+use function Safe\json_encode;
 use function Safe\preg_match;
 
 /** The sources in the service's PostgreSQL database (`migrations/001-sync.sql`). */
 final readonly class PostgresSources implements Sources, ListedSources
 {
     private const string COLUMNS
-        = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing';
+        = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing, state,'
+        . ' fetch_asked';
 
     public function __construct(private PDO $pdo)
     {
@@ -57,7 +61,7 @@ final readonly class PostgresSources implements Sources, ListedSources
         );
         try {
             $this->pdo->prepare(
-                'INSERT INTO sources (' . self::COLUMNS . ', created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO sources (' . self::COLUMNS . ', created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             )->execute([
                 $source->id,
                 $name->asString(),
@@ -67,6 +71,8 @@ final readonly class PostgresSources implements Sources, ListedSources
                 $keep->count(),
                 $url->asString(),
                 $itemLink->value,
+                'false',
+                '{}',
                 'false',
                 Times::write($at),
             ]);
@@ -101,9 +107,9 @@ final readonly class PostgresSources implements Sources, ListedSources
         try {
             $this->pdo->prepare(
                 'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?, feed_url = ?, feed_item_link = ?,'
-                . ' announcing = ?,'
+                . ' announcing = ?, state = CAST(? AS jsonb), fetch_asked = ?,'
                 . ' last_fetch_at = ?, last_success_at = ?, failing_since = ?, problem_at = ?, problem_message = ?,'
-                . ' problem_what_to_do = ? WHERE id = ?',
+                . ' problem_what_to_do = ?, problem_owner_must_act = ?, notice_sent_at = ? WHERE id = ?',
             )->execute([
                 $source->enabled ? 'true' : 'false',
                 $source->interval->seconds(),
@@ -111,12 +117,16 @@ final readonly class PostgresSources implements Sources, ListedSources
                 $source->feedUrl?->asString(),
                 $source->itemLink->value,
                 $source->announcing ? 'true' : 'false',
+                json_encode((object) $source->state),
+                $source->fetchAsked ? 'true' : 'false',
                 Times::write($status->lastFetchAt),
                 Times::write($status->lastSuccessAt),
                 Times::write($status->failingSince),
                 Times::write($status->lastProblem?->at),
                 $status->lastProblem?->message,
                 $status->lastProblem?->whatToDo,
+                $status->lastProblem?->ownerMustAct === true ? 'true' : 'false',
+                Times::write($status->noticeSentAt),
                 $source->id,
             ]);
         } catch (PDOException $exception) {
@@ -195,7 +205,8 @@ final readonly class PostgresSources implements Sources, ListedSources
             'last_success_at',
             'failing_since',
             'problem_at',
-        ])) . ', problem_message, problem_what_to_do';
+            'notice_sent_at',
+        ])) . ', problem_message, problem_what_to_do, problem_owner_must_act';
     }
 
     /**
@@ -267,9 +278,31 @@ final readonly class PostgresSources implements Sources, ListedSources
                     $problemAt,
                     is_string($row['problem_message'] ?? null) ? $row['problem_message'] : '',
                     is_string($row['problem_what_to_do'] ?? null) ? $row['problem_what_to_do'] : '',
+                    (bool) ($row['problem_owner_must_act'] ?? false),
                 ),
+                Times::read($row['notice_sent_at'] ?? null),
             ),
+            self::state($row['state'] ?? null),
+            (bool) ($row['fetch_asked'] ?? false),
         );
+    }
+
+    /** @return array<string, string|int> */
+    private static function state(mixed $json): array
+    {
+        try {
+            $decoded = is_string($json) ? json_decode($json, true) : [];
+        } catch (JsonException $exception) {
+            throw new RuntimeException('A stored source has a state that is no JSON', 0, $exception);
+        }
+        $state = [];
+        foreach (is_array($decoded) ? $decoded : [] as $key => $value) {
+            if (is_string($key) && (is_string($value) || is_int($value))) {
+                $state[$key] = $value;
+            }
+        }
+
+        return $state;
     }
 
     private static function isUuid(string $id): bool

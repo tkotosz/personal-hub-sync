@@ -14,12 +14,16 @@ use App\Application\Shared\ById;
 use App\Domain\FetchProblem;
 use App\Domain\Item;
 use App\Domain\ItemLink;
+use App\Domain\NotAFeed;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\SourceNotFound;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\Named;
+use App\Tests\Support\TestClock;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
 use Behat\Step\Then;
@@ -37,8 +41,41 @@ final class SourcesContext implements Context
         private readonly InMemorySources $sources,
         private readonly InMemoryItems $items,
         private readonly InMemoryFeeds $feeds,
+        private readonly InMemoryNotices $notices,
+        private readonly TestClock $clock,
         private readonly LastResult $lastResult,
     ) {
+    }
+
+    #[Given('a day passed')]
+    public function aDayPassed(): void
+    {
+        $this->clock->pass(86400);
+    }
+
+    #[Then('the owner is told :message')]
+    public function theOwnerIsTold(string $message): void
+    {
+        Assert::same($this->notices->told, [$message]);
+    }
+
+    #[Then('the owner was told only once')]
+    public function theOwnerWasToldOnlyOnce(): void
+    {
+        Assert::count($this->notices->told, 1);
+    }
+
+    #[Then('the owner was told nothing')]
+    public function theOwnerWasToldNothing(): void
+    {
+        Assert::same($this->notices->told, []);
+    }
+
+    #[Then('it is refused: :name is no feed')]
+    public function itIsRefusedNoFeed(string $name): void
+    {
+        Assert::isInstanceOf($this->lastResult->value, NotAFeed::class);
+        Assert::same($this->lastResult->value->name->asString(), $name);
     }
 
     #[Given('the owner added the feed :name at :url')]
@@ -137,25 +174,34 @@ final class SourcesContext implements Context
         Named::source($this->sources, $name);
     }
 
-    #[Then('the sources followed are :names')]
-    public function theSourcesFollowedAre(string $names): void
+    #[Then('the feeds followed are :names')]
+    public function theFeedsFollowedAre(string $names): void
     {
         Assert::same(
-            array_map(static fn (Source $source): string => $source->name->asString(), $this->sources->all()),
+            array_map(static fn (Source $source): string => $source->name->asString(), $this->feeds()),
             Named::titles($names),
         );
     }
 
-    #[Then('no source is followed')]
-    public function noSourceIsFollowed(): void
+    #[Then('no feed is followed')]
+    public function noFeedIsFollowed(): void
     {
-        Assert::same($this->sources->all(), []);
+        Assert::same($this->feeds(), []);
     }
 
-    #[Then('only one source is followed')]
-    public function onlyOneSourceIsFollowed(): void
+    #[Then('only one feed is followed')]
+    public function onlyOneFeedIsFollowed(): void
     {
-        Assert::count($this->sources->all(), 1);
+        Assert::count($this->feeds(), 1);
+    }
+
+    /** @return list<Source> the feeds among the sources (the coded `imdb` is always there) */
+    private function feeds(): array
+    {
+        return array_values(array_filter(
+            $this->sources->all(),
+            static fn (Source $source): bool => $source->kind === SourceKind::Feed,
+        ));
     }
 
     #[Then('the source is not found')]

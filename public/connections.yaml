@@ -1,0 +1,13 @@
+# What sync needs of personal-hub's connections service (its contract/connections.md): the owner
+# pastes the imdb.com cookie on the admin app's Connections screen and grants it to sync, which
+# reads the owner's ratings and watchlist with it (the imdb source).
+uses:
+  imdb: {}
+providers:
+  imdb:
+    name: IMDb login
+    kind: fields
+    fields:
+      # the browser's Cookie header for imdb.com while logged in (DevTools: the request to
+      # www.imdb.com, Copy as cURL, the -b value); never shown again
+      - { name: cookie, label: imdb.com cookie, secret: true }

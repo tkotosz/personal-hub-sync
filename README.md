@@ -8,13 +8,23 @@ the platform's service contract (personal-hub `docs/architecture.md`, section 7)
 
 ## Sources
 
-A source is read by an adapter of its kind. One kind so far:
+A source is read by an adapter of its kind. Two kinds so far:
 
 - **Feed:** any RSS 2.0, RSS 1.0 or Atom feed (news sites, blogs, a YouTube channel's feed, a
   torrent site's uploads), added as data (`addSyncFeed`, the `sync_add_feed` tool), no code and no
   deploy. A feed's `itemLink` says which field of its items is their page: `LINK` (most feeds) or
   `GUID` (nyaa.si, whose link is the `.torrent` file; a guid that is no web address falls back to
   the link).
+
+- **IMDb** (`imdb`, coded: it is there once deployed, off until the owner switches it on): the
+  owner's ratings and watchlist. It needs the IMDb connection (the imdb.com cookie, pasted on the
+  Connections screen and granted to sync; `public/connections.yaml`). Each fetch (daily) runs
+  IMDb's change check in one request: the ratings' count, the newest 50 ratings (title, score,
+  date; kept only as a digest) and the watchlist's last change. Only what changed is exported, and
+  the ratings at least weekly; IMDb prepares an export for minutes (the ratings: about 3), the
+  CSV is downloaded at once and written to `sync/imdb/exports/<time>-<ratings|watchlist>.csv` in
+  the hub's files, recorded (the last `keep`) and announced as `sync.export.received`. Rules take
+  it to media. How IMDb's website API answers: `plans/imdb-spike-findings.md` in the project.
 
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
@@ -30,6 +40,10 @@ every item its feed still lists (one dropped while still listed would come back 
 - **Schedule:** the worker looks once a minute and fetches the sources due (on, and their interval
   passed since the last fetch, whether it worked or not), one after another, each in a Turnout run
   of its own. `fetchSyncSource` fetches one now, on or off.
+- **Telling the owner:** a source failing for a day, or one whose login only the owner can renew
+  (IMDb's cookie), is told once a failing streak: `sync.notification.requested` (a push).
+- **Fetch now** on an export source is asked for, not made while the request waits: the schedule
+  makes it within a minute (`fetchAsked`).
 - **Problems:** a fetch that fails out there (the site does not answer in 20 seconds, the feed is
   gone, the answer is no feed or larger than 5 MB) keeps nothing; the source's status keeps the
   problem with what to do about it, and `failingSince` until a fetch works again. It is logged as a
@@ -52,6 +66,10 @@ every item its feed still lists (one dropped while still listed would come back 
 }
 ```
 
+`sync.export.received`, one per export, the subject the export's id: `{ "id", "source": "imdb",
+"export": "ratings" | "watchlist", "fileId", "path", "rows", "receivedAt" }`. A rule moves the
+file on (`files_move`) and runs media's import on it.
+
 `fields` are the source's own, each a list of texts; a feed's are `author`, `category` and
 `summary` (text without markup, at most 500 characters), each present only when the feed gives
 it. A rule picks a source's items with `source equals telex`. The service consumes no events.
@@ -59,9 +77,10 @@ it. A rule picks a source's items with `source equals telex`. The service consum
 ## API and tools
 
 Admin GraphQL (`schema/admin.graphql`): `syncSources`, `syncSource(id)`, `syncItems(source, since)`,
-`syncItem(id)`; `addSyncFeed`, `updateSyncSource`, `deleteSyncFeed` (the items go with it),
-`fetchSyncSource`. Tools for Claude (`mcp-tools/admin.graphql`): `sync_sources`, `sync_items`,
-`sync_get`, `sync_fetch_now`, `sync_update_source`, `sync_add_feed`, `sync_delete_feed`.
+`syncItem(id)`, `syncExports(source)`; `addSyncFeed`, `updateSyncSource`, `deleteSyncFeed` (the
+items go with it; feeds only), `fetchSyncSource`. Tools for Claude (`mcp-tools/admin.graphql`):
+`sync_sources`, `sync_items`, `sync_get`, `sync_exports`, `sync_fetch_now`, `sync_update_source`,
+`sync_add_feed`, `sync_delete_feed`.
 
 Besides: `GET /health`, `GET /metrics` (Prometheus text, `sync_…`), `GET /mcp-tools/admin.graphql`;
 logs as JSON lines, traces through OpenTelemetry, failed runs kept to replay (below); migrations

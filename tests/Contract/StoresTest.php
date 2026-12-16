@@ -6,8 +6,10 @@ namespace App\Tests\Contract;
 
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\IncomingExport;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Domain\Item;
@@ -15,13 +17,18 @@ use App\Domain\ItemLink;
 use App\Domain\Items;
 use App\Domain\KeepCount;
 use App\Domain\Problem;
+use App\Domain\SavedFile;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
+use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
 use Closure;
 use LogicException;
@@ -42,6 +49,9 @@ use function Safe\json_decode;
  */
 final class StoresTest extends TestCase
 {
+    /** the coded source the migration adds */
+    private const string IMDB = '01a28000-0000-7000-8000-000000000001';
+
     private static ?PDO $pdo = null;
 
     /** @return iterable<string, array{Closure(): array{Sources&ListedSources, Items&ListedItems}}> */
@@ -49,8 +59,11 @@ final class StoresTest extends TestCase
     {
         yield 'in memory' => [static function (): array {
             $items = new InMemoryItems();
+            $sources = new InMemorySources($items);
+            // as the migration adds it
+            $sources->addImdb(new DateTimeImmutable('2026-12-16T00:00:00Z'));
 
-            return [new InMemorySources($items), $items];
+            return [$sources, $items];
         }];
         yield 'PostgreSQL' => [static function (): array {
             $pdo = self::postgres();
@@ -84,6 +97,8 @@ final class StoresTest extends TestCase
 
         $problem = new Problem(new DateTimeImmutable('2026-12-16T09:00:00.123Z'), 'Gone (HTTP 404)', 'Change it.');
         $changed = $telex
+            ->askedToFetch()
+            ->remembering(['ratingsTotal' => 1452, 'watchlistModifiedAt' => '2026-12-01T10:00:00Z'])
             ->withSettings(
                 false,
                 self::interval(3600),
@@ -92,11 +107,23 @@ final class StoresTest extends TestCase
                 ItemLink::Guid,
             )
             ->fetched(new DateTimeImmutable('2026-12-16T08:30:00.5Z'))
-            ->failed($problem);
+            ->failed($problem)
+            ->noticeSent(new DateTimeImmutable('2026-12-16T09:00:01Z'));
         $sources->save($changed);
 
         self::assertEquals($changed, $sources->find($telex->id));
-        self::assertEquals([$changed], $sources->all());
+        self::assertSame(
+            ['ratingsTotal' => 1452, 'watchlistModifiedAt' => '2026-12-01T10:00:00Z'],
+            $sources->find($telex->id)?->state,
+        );
+        self::assertSame([$telex->id, self::IMDB], array_map(static fn (Source $s): string => $s->id, $sources->all()));
+        $imdb = $sources->named(self::sourceName('imdb'));
+        self::assertNotNull($imdb);
+        self::assertSame(SourceKind::Imdb, $imdb->kind);
+        self::assertFalse($imdb->enabled);
+        self::assertSame(86400, $imdb->interval->seconds());
+        self::assertSame(30, $imdb->keep->count());
+        self::assertNull($imdb->feedUrl);
     }
 
     /** @param Closure(): array{Sources&ListedSources, Items&ListedItems} $adapters */
@@ -113,10 +140,10 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(2, $page->totalCount);
+        self::assertSame(3, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
-        self::assertSame([$hvg->id], array_map(static fn ($s) => $s->source->id, $rest->sources));
+        self::assertSame([$hvg->id, self::IMDB], array_map(static fn ($s) => $s->source->id, $rest->sources));
         self::assertSame(0, $rest->sources[0]->itemCount);
         self::assertNull($rest->sources[0]->newestItemAt);
         self::assertFalse($rest->hasNextPage);
@@ -205,6 +232,90 @@ final class StoresTest extends TestCase
 
         self::assertNull($sources->find($telex->id));
         self::assertSame(['H'], self::titles($items->page(10, null, null, null)->items));
+    }
+
+    /** @param Closure(): array{Sources&ListedSources, Items&ListedItems} $adapters */
+    #[DataProvider('adapters')]
+    public function testExportsAreRecordedNewestFirstAndOnlyTheNewestKept(Closure $adapters): void
+    {
+        [$sources] = $adapters();
+        $exports = $sources instanceof InMemorySources ? new InMemoryExports() : self::postgresExports();
+        $imdb = $sources->named(self::sourceName('imdb'));
+        self::assertNotNull($imdb);
+        $keepTwo = $imdb->withSettings(false, self::interval(86400), self::keep(2), null, ItemLink::Link);
+        $sources->save($keepTwo);
+        $at = new DateTimeImmutable('2026-12-16T09:00:00Z');
+
+        foreach (['ratings', 'watchlist', 'ratings'] as $i => $name) {
+            $exports->keep(
+                $keepTwo,
+                new IncomingExport($name, "Const\ntt1\n", 1),
+                new SavedFile("file-$i", "sync/imdb/exports/$i-$name.csv"),
+                $at->modify("+$i minutes"),
+            );
+        }
+
+        $page = $exports->page(10, null, 'imdb');
+        self::assertSame(
+            ['ratings', 'watchlist'],
+            array_map(static fn (Export $e): string => $e->name, $page->exports),
+        );
+        self::assertSame(2, $page->totalCount);
+        self::assertSame('sync/imdb/exports/2-ratings.csv', $page->exports[0]->file->path);
+        self::assertSame('file-2', $page->exports[0]->file->id);
+        self::assertSame(1, $page->exports[0]->rows);
+        self::assertEquals($at->modify('+2 minutes'), $page->exports[0]->receivedAt);
+        self::assertSame([], $exports->page(10, null, 'telex')->exports);
+        $rest = $exports->page(1, $page->exports[0]->id, null);
+        self::assertSame(['watchlist'], array_map(static fn (Export $e): string => $e->name, $rest->exports));
+    }
+
+    public function testAnExportIsAnnouncedOnlyWhenTheSourceIsAnnouncing(): void
+    {
+        $pdo = self::postgres();
+        $sources = new PostgresSources($pdo);
+        $exports = new PostgresExports($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+        $imdb = $sources->named(self::sourceName('imdb'));
+        self::assertNotNull($imdb);
+        $at = new DateTimeImmutable('2026-12-16T09:00:00Z');
+        $file = new SavedFile('file-1', 'sync/imdb/exports/a-ratings.csv');
+
+        $exports->keep($imdb, new IncomingExport('ratings', "Const\n", 0), $file, $at);
+        self::assertSame([], self::outbox($pdo));
+
+        $kept = $exports->keep($imdb->fetched($at), new IncomingExport('watchlist', "Const\n", 0), $file, $at);
+        $events = self::outbox($pdo);
+        self::assertSame(['sync.export.received'], array_column($events, 'type'));
+        self::assertSame([
+            'id' => $kept->id,
+            'source' => 'imdb',
+            'export' => 'watchlist',
+            'fileId' => 'file-1',
+            'path' => 'sync/imdb/exports/a-ratings.csv',
+            'rows' => 0,
+            'receivedAt' => '2026-12-16T09:00:00.000Z',
+        ], $events[0]['data']);
+    }
+
+    public function testTheOwnerIsToldThroughTheNotifier(): void
+    {
+        $pdo = self::postgres();
+        $sources = new PostgresSources($pdo);
+        $telex = self::feed($sources, 'telex', '2026-12-16T08:00:00Z');
+        $problem = new Problem(new DateTimeImmutable('2026-12-17T09:00:00Z'), 'Gone (HTTP 404)', 'Change the URL.');
+
+        $notices = new PostgresNotices($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+        $notices->tell($telex->failed($problem), $problem);
+
+        $events = self::outbox($pdo);
+        self::assertSame(['sync.notification.requested'], array_column($events, 'type'));
+        self::assertSame([
+            'dedupeKey' => "source-failing:$telex->id:2026-12-17T09:00:00",
+            'title' => 'telex is not fetched',
+            'text' => 'Gone (HTTP 404). Change the URL.',
+            'link' => "/sources?source=$telex->id",
+            'urgency' => 'normal',
+        ], $events[0]['data']);
     }
 
     public function testNewItemsAreAnnouncedOnlyWhenTheSourceIsAnnouncing(): void
@@ -326,6 +437,13 @@ final class StoresTest extends TestCase
         $keep = KeepCount::from($count);
 
         return $keep instanceof KeepCount ? $keep : throw new LogicException("$count is no keep count");
+    }
+
+    private static function postgresExports(): PostgresExports
+    {
+        $pdo = self::$pdo ?? throw new LogicException('no PostgreSQL');
+
+        return new PostgresExports($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
     }
 
     private static function postgres(): PDO

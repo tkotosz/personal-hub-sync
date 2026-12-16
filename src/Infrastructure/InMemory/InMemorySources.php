@@ -17,6 +17,7 @@ use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
+use LogicException;
 
 /** The sources in memory: for the application tests. Deleting one forgets its items, as the database does. */
 final class InMemorySources implements Sources, ListedSources
@@ -53,6 +54,35 @@ final class InMemorySources implements Sources, ListedSources
         return $source;
     }
 
+    /**
+     * The coded source `imdb` as the migration adds it (`migrations/003-exports.sql`): off, daily,
+     * keeping 30 exports. The tests' container adds it, as the database has it.
+     */
+    public function addImdb(DateTimeImmutable $at): Source
+    {
+        $name = SourceName::from('imdb');
+        $interval = FetchInterval::from(86400);
+        $keep = KeepCount::from(30);
+        if (!$name instanceof SourceName || !$interval instanceof FetchInterval || !$keep instanceof KeepCount) {
+            throw new LogicException('The imdb source has no valid settings');
+        }
+        $source = new Source(
+            '01a28000-0000-7000-8000-000000000001',
+            $name,
+            SourceKind::Imdb,
+            false,
+            $interval,
+            $keep,
+            null,
+            ItemLink::Link,
+            false,
+            $at,
+        );
+        $this->sources[$source->id] = $source;
+
+        return $source;
+    }
+
     public function find(string $id): ?Source
     {
         return $this->sources[$id] ?? null;
@@ -71,7 +101,10 @@ final class InMemorySources implements Sources, ListedSources
 
     public function all(): array
     {
-        return array_values($this->sources);
+        $all = array_values($this->sources);
+        usort($all, static fn (Source $a, Source $b): int => strcmp($a->id, $b->id));
+
+        return $all;
     }
 
     public function save(Source $source): void

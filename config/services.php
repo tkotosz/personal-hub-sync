@@ -2,16 +2,25 @@
 
 declare(strict_types=1);
 
+use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Exports;
 use App\Domain\FeedReader;
+use App\Domain\Files;
+use App\Domain\Imdb;
 use App\Domain\Items;
+use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
+use App\Infrastructure\Files\HttpFiles;
+use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
+use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
@@ -22,6 +31,7 @@ use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
 use OpenTelemetry\API\Globals;
+use PersonalHub\Sdk\Connections\Connections;
 use PersonalHub\Sdk\Correlation\CorrelationId;
 use PersonalHub\Sdk\Logging\LogContext;
 use Psr\Clock\ClockInterface;
@@ -70,6 +80,32 @@ return [
 
     // feeds read from the web (the HTTP client's own time limits are set per request)
     FeedReader::class => static fn (): FeedReader => new HttpFeedReader(HttpClient::create(), new FeedParser()),
+
+    // exports: recorded in PostgreSQL, their files in the service's own folder of the hub's files
+    // (sync/); the owner told of a failing source through the notifier (an event in the outbox)
+    Exports::class => PostgresExports::class,
+    ListedExports::class => PostgresExports::class,
+    Notices::class => PostgresNotices::class,
+    Files::class => static fn (Container $c): Files => new HttpFiles(
+        HttpClient::create(),
+        $required($c, 'SERVICE_TOKEN'),
+        $c->get(Environment::class)->variable('FILES_URL') ?? 'http://files:8080',
+    ),
+
+    // the owner's IMDb account, with the cookie of the imdb connection granted to sync (personal-hub's
+    // connections service): an HTTP client without a logger, as the cookie travels in its headers
+    Imdb::class => static fn (Container $c): Imdb => new HttpImdb(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
+        static function (int $seconds): void {
+            sleep($seconds);
+        },
+    ),
     ClockInterface::class => SystemClock::class,
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the

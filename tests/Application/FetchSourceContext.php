@@ -76,9 +76,7 @@ final class FetchSourceContext implements Context
     #[Then('its last problem says :message')]
     public function itsLastProblemSays(string $message): void
     {
-        $sources = $this->sources->all();
-        Assert::count($sources, 1);
-        $problem = $sources[0]->status->lastProblem;
+        $problem = Named::source($this->sources, 'telex')->status->lastProblem;
         Assert::notNull($problem);
         Assert::same($problem->message, $message);
         Assert::notEmpty($problem->whatToDo);
