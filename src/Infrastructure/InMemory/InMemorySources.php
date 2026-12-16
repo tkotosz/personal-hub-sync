@@ -17,6 +17,7 @@ use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
+use LogicException;
 
 /** The sources in memory: for the application tests. Deleting one forgets its items, as the database does. */
 final class InMemorySources implements Sources, ListedSources
@@ -45,6 +46,29 @@ final class InMemorySources implements Sources, ListedSources
             $keep,
             $url,
             $itemLink,
+            false,
+            $at,
+        );
+        $this->sources[$source->id] = $source;
+
+        return $source;
+    }
+
+    /**
+     * The coded source `imdb` as the migration adds it (`migrations/003-exports.sql`): off, daily,
+     * keeping 30 exports. The tests' container adds it, as the database has it.
+     */
+    public function addImdb(DateTimeImmutable $at): Source
+    {
+        $source = new Source(
+            '01a28000-0000-7000-8000-000000000001',
+            SourceName::from('imdb') instanceof SourceName ? SourceName::from('imdb') : throw new LogicException('imdb'),
+            SourceKind::Imdb,
+            false,
+            FetchInterval::from(86400) instanceof FetchInterval ? FetchInterval::from(86400) : throw new LogicException('daily'),
+            KeepCount::from(30) instanceof KeepCount ? KeepCount::from(30) : throw new LogicException('30'),
+            null,
+            ItemLink::Link,
             false,
             $at,
         );

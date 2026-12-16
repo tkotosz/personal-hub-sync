@@ -10,10 +10,10 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use RuntimeException;
 
-/** The source read by what reads its kind (a feed by the feed reader). */
+/** The source read by what reads its kind (a feed by the feed reader, IMDb by `ReadImdb`). */
 final readonly class ReadSource
 {
-    public function __construct(private FeedReader $feeds)
+    public function __construct(private FeedReader $feeds, private ReadImdb $imdb)
     {
     }
 
@@ -25,6 +25,7 @@ final readonly class ReadSource
                 $source->feedUrl ?? throw new RuntimeException("The feed source {$source->id} has no URL"),
                 $source->itemLink,
             ),
+            SourceKind::Imdb => ($this->imdb)($source),
         });
     }
 }

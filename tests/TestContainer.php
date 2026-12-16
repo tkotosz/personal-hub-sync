@@ -6,10 +6,19 @@ namespace App\Tests;
 
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Application\ListExports\ReadModel\ListedExports;
+use App\Domain\Exports;
 use App\Domain\FeedReader;
+use App\Domain\Files;
+use App\Domain\Imdb;
+use App\Domain\Notices;
 use App\Domain\Items;
 use App\Domain\Sources;
+use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
+use App\Infrastructure\InMemory\InMemoryFiles;
+use App\Infrastructure\InMemory\InMemoryImdb;
+use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\TestClock;
@@ -23,7 +32,8 @@ use Turnout\Trace\Traces;
 
 /**
  * The application's own container (config/services.php, as the kernel boots it) with the in-memory
- * sources, items and feeds in place of PostgreSQL and the web, a clock the tests move, and an
+ * sources (with `imdb`, as the migration adds it), items, exports, feeds, files, IMDb and notices in
+ * place of PostgreSQL and the outside, a clock the tests move, and an
  * SQLite database in memory with the service's tables for what reads the database directly
  * (health, metrics): what the application tests (Behat calls `create()` for each scenario,
  * behat.php), the port tests and the end-to-end tests run on. No broker: nothing here sends events.
@@ -47,6 +57,11 @@ final class TestContainer
         $sources = new InMemorySources($items);
         $feeds = new InMemoryFeeds();
         $clock = new TestClock();
+        $sources->addImdb($clock->now()->modify('-1 day'));
+        $exports = new InMemoryExports();
+        $files = new InMemoryFiles();
+        $imdb = new InMemoryImdb();
+        $notices = new InMemoryNotices();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -57,6 +72,15 @@ final class TestContainer
             ListedSources::class => $sources,
             InMemoryFeeds::class => $feeds,
             FeedReader::class => $feeds,
+            InMemoryExports::class => $exports,
+            Exports::class => $exports,
+            ListedExports::class => $exports,
+            InMemoryFiles::class => $files,
+            Files::class => $files,
+            InMemoryImdb::class => $imdb,
+            Imdb::class => $imdb,
+            InMemoryNotices::class => $notices,
+            Notices::class => $notices,
             TestClock::class => $clock,
             ClockInterface::class => $clock,
             PDO::class => self::database(),

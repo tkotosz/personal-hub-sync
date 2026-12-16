@@ -6,36 +6,74 @@ namespace App\Application\FetchSource\Component;
 
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\Data\Read;
+use App\Domain\Exports;
+use App\Domain\Files;
 use App\Domain\FetchProblem;
+use App\Domain\IncomingExports;
 use App\Domain\Items;
+use App\Domain\Notices;
 use App\Domain\Problem;
+use App\Domain\Source;
 use App\Domain\Sources;
 use Psr\Clock\ClockInterface;
 
 /**
- * What came kept (the new items, announced when the source is announcing) and the source's status
- * saved: a fetch that worked, or its problem. The store can be down: that throws.
+ * What came kept and the source's status saved. Items: the new ones kept (announced when the
+ * source is announcing). Exports: each written to the service's folder in files
+ * (`sync/<source>/exports/<time>-<which>.csv`) and recorded (announced likewise), and what the
+ * adapter saw remembered. A problem: kept in the status, and the owner told once a failing streak
+ * when it calls for it (`SourceStatus::needsNotice()`). The store or files can be down: that throws.
  */
 final readonly class KeepWhatCame
 {
-    public function __construct(private Sources $sources, private Items $items, private ClockInterface $clock)
-    {
+    public function __construct(
+        private Sources $sources,
+        private Items $items,
+        private Exports $exports,
+        private Files $files,
+        private Notices $notices,
+        private ClockInterface $clock,
+    ) {
     }
 
     public function __invoke(Read $read): Fetched
     {
         $now = $this->clock->now();
-        if ($read->outcome instanceof FetchProblem) {
-            $problem = new Problem($now, $read->outcome->message, $read->outcome->whatToDo);
-            $source = $read->source->failed($problem);
+        $outcome = $read->outcome;
+        if ($outcome instanceof FetchProblem) {
+            return $this->failed($read->source, new Problem($now, $outcome->message, $outcome->whatToDo, $outcome->ownerMustAct));
+        }
+        if ($outcome instanceof IncomingExports) {
+            $kept = [];
+            foreach ($outcome->exports as $export) {
+                $file = $this->files->save(
+                    sprintf('sync/%s/exports/%s-%s.csv', $read->source->name->asString(), $now->format('Y-m-d-His'), $export->name),
+                    $export->content,
+                    'text/csv',
+                );
+                $kept[] = $this->exports->keep($read->source, $export, $file, $now);
+            }
+            $source = $read->source->fetched($now)->remembering($outcome->state);
             $this->sources->save($source);
 
-            return new Fetched($source, [], false, $problem);
+            return new Fetched($source, [], $read->source->announcing, null, $kept);
         }
-        $new = $this->items->keepNew($read->source, $read->outcome, $now);
+        $new = $this->items->keepNew($read->source, $outcome, $now);
         $source = $read->source->fetched($now);
         $this->sources->save($source);
 
         return new Fetched($source, $new, $read->source->announcing);
+    }
+
+    private function failed(Source $source, Problem $problem): Fetched
+    {
+        $failed = $source->failed($problem);
+        if ($failed->status->needsNotice()) {
+            $this->notices->tell($failed, $problem);
+            $failed = $failed->noticeSent($problem->at);
+        }
+        $this->sources->save($failed);
+
+        return new Fetched($failed, [], false, $problem);
     }
 }

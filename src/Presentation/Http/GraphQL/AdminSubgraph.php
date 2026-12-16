@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Presentation\Http\GraphQL;
 
 use App\Application\AddFeed\AddFeed;
+use App\Application\AskFetch\AskFetch;
 use App\Application\AddFeed\Data\NewFeed;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
 use App\Application\DeleteFeed\DeleteFeed;
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\FetchSource;
+use App\Application\ListExports\Data\ExportsQuery;
+use App\Application\ListExports\ListExports;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
 use App\Application\ListSources\Data\SourcesQuery;
@@ -19,6 +22,7 @@ use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Domain\Export;
 use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
@@ -26,6 +30,7 @@ use App\Domain\InvalidSourceName;
 use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
+use App\Domain\NotAFeed;
 use App\Domain\Problem;
 use App\Domain\Source;
 use App\Domain\SourceNameTaken;
@@ -65,6 +70,7 @@ final class AdminSubgraph
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
                 'Query.syncItems' => fn (mixed $root, array $args): array => $this->items($args),
                 'Query.syncItem' => fn (mixed $root, array $args): ?array => $this->item(self::id($args)),
+                'Query.syncExports' => fn (mixed $root, array $args): array => $this->exports($args),
                 'Mutation.addSyncFeed' => fn (mixed $root, array $args): array => $this->addFeed(self::input($args)),
                 'Mutation.updateSyncSource' => fn (mixed $root, array $args): array => $this->update(
                     self::input($args),
@@ -134,6 +140,28 @@ final class AdminSubgraph
         }
 
         return self::connection(array_map(self::itemFields(...), $page->items), $page->hasNextPage, $page->totalCount);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function exports(array $args): array
+    {
+        $page = $this->pipelines->run(ListExports::class, new ExportsQuery(
+            self::first($args),
+            self::after($args),
+            is_string($args['source'] ?? null) ? $args['source'] : null,
+        ));
+        if ($page instanceof BrokenPipe) {
+            throw new RuntimeException('The exports could not be read', 0, $page->exception);
+        }
+
+        return self::connection(
+            array_map(self::exportFields(...), $page->exports),
+            $page->hasNextPage,
+            $page->totalCount,
+        );
     }
 
     /** @return array<string, mixed>|null */
@@ -214,6 +242,7 @@ final class AdminSubgraph
                 'userErrors' => [],
             ],
             $source instanceof SourceNotFound => ['source' => null, 'userErrors' => [self::notFound(['id'])]],
+            $source instanceof NotAFeed => ['source' => null, 'userErrors' => [self::notAFeed($source, ['id'])]],
             $source instanceof BrokenPipe => throw new RuntimeException(
                 'The feed could not be deleted',
                 0,
@@ -225,23 +254,31 @@ final class AdminSubgraph
     /** @return array<string, mixed> */
     private function fetch(string $id): array
     {
+        $shown = $this->pipelines->run(ShowSource::class, new ById($id));
+        if ($shown instanceof BrokenPipe) {
+            throw new RuntimeException('The source could not be read', 0, $shown->exception);
+        }
+        if ($shown instanceof ListedSource && $shown->source->kind->givesExports()) {
+            $asked = $this->pipelines->run(AskFetch::class, new ById($id));
+            if ($asked instanceof BrokenPipe) {
+                throw new RuntimeException('The fetch could not be asked for', 0, $asked->exception);
+            }
+
+            return self::fetched($this->source($id), [], [], false, null, true, []);
+        }
         $fetched = $this->pipelines->run(FetchSource::class, new ById($id));
 
         return match (true) {
-            $fetched instanceof Fetched => [
-                'source' => $this->source($fetched->source->id),
-                'newItems' => array_map(self::itemFields(...), $fetched->newItems),
-                'announced' => $fetched->announced && $fetched->newItems !== [],
-                'problem' => $fetched->problem === null ? null : self::problem($fetched->problem),
-                'userErrors' => [],
-            ],
-            $fetched instanceof SourceNotFound => [
-                'source' => null,
-                'newItems' => [],
-                'announced' => false,
-                'problem' => null,
-                'userErrors' => [self::notFound(['id'])],
-            ],
+            $fetched instanceof Fetched => self::fetched(
+                $this->source($fetched->source->id),
+                array_map(self::itemFields(...), $fetched->newItems),
+                array_map(self::exportFields(...), $fetched->newExports),
+                $fetched->announced && ($fetched->newItems !== [] || $fetched->newExports !== []),
+                $fetched->problem === null ? null : self::problem($fetched->problem),
+                false,
+                [],
+            ),
+            $fetched instanceof SourceNotFound => self::fetched(null, [], [], false, null, false, [self::notFound(['id'])]),
             $fetched instanceof BrokenPipe => throw new RuntimeException(
                 'The source could not be fetched',
                 0,
@@ -251,13 +288,41 @@ final class AdminSubgraph
     }
 
     /**
+     * @param array<string, mixed>|null $source
+     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $exports
+     * @param array<string, string>|null $problem
+     * @param list<array{path: list<string>, code: string, message: string}> $userErrors
+     * @return array<string, mixed>
+     */
+    private static function fetched(
+        ?array $source,
+        array $items,
+        array $exports,
+        bool $announced,
+        ?array $problem,
+        bool $queued,
+        array $userErrors,
+    ): array {
+        return [
+            'source' => $source,
+            'newItems' => $items,
+            'newExports' => $exports,
+            'announced' => $announced,
+            'queued' => $queued,
+            'problem' => $problem,
+            'userErrors' => $userErrors,
+        ];
+    }
+
+    /**
      * A refused value as a user error; `$urlField` names the input's URL field (`url` when adding,
      * `feedUrl` when changing).
      *
      * @return array{path: list<string>, code: string, message: string}
      */
     private static function userError(
-        InvalidSourceName|InvalidFeedUrl|InvalidFetchInterval|InvalidKeepCount|SourceNameTaken|SourceNotFound $error,
+        InvalidSourceName|InvalidFeedUrl|InvalidFetchInterval|InvalidKeepCount|SourceNameTaken|SourceNotFound|NotAFeed $error,
         string $urlField,
     ): array {
         return match (true) {
@@ -288,7 +353,21 @@ final class AdminSubgraph
                 'message' => "A source named {$error->name->asString()} exists already.",
             ],
             $error instanceof SourceNotFound => self::notFound(['input', 'id']),
+            $error instanceof NotAFeed => self::notAFeed($error, ['input', $urlField]),
         };
+    }
+
+    /**
+     * @param list<string> $path
+     * @return array{path: list<string>, code: string, message: string}
+     */
+    private static function notAFeed(NotAFeed $error, array $path): array
+    {
+        return [
+            'path' => $path,
+            'code' => 'NOT_A_FEED',
+            'message' => "{$error->name->asString()} is no feed: it has no feed URL and is not deleted (switch it off instead).",
+        ];
     }
 
     /**
@@ -325,6 +404,8 @@ final class AdminSubgraph
             ],
             'itemCount' => $listed->itemCount,
             'newestItemAt' => self::time($listed->newestItemAt),
+            'connection' => $source->kind->connection(),
+            'fetchAsked' => $source->fetchAsked,
         ];
     }
 
@@ -345,6 +426,20 @@ final class AdminSubgraph
             'publishedAt' => self::time($item->publishedAt),
             'firstSeenAt' => self::time($item->firstSeenAt),
             'fields' => $fields,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function exportFields(Export $export): array
+    {
+        return [
+            'id' => $export->id,
+            'source' => $export->source->asString(),
+            'export' => $export->name,
+            'fileId' => $export->file->id,
+            'path' => $export->file->path,
+            'rows' => $export->rows,
+            'receivedAt' => self::time($export->receivedAt),
         ];
     }
 

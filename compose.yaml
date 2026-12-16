@@ -16,6 +16,10 @@ x-environment: &environment
   # From the platform's bin/add-service (written into .env.docker).
   DATABASE_URL: ${DATABASE_URL}
   MESSAGE_BROKER_URL: ${MESSAGE_BROKER_URL}
+  SERVICE_TOKEN: ${SERVICE_TOKEN}
+  # The hub's files (exports in the service's own folder, sync/) and connections (the IMDb login).
+  CONNECTIONS_URL: ${CONNECTIONS_URL:-http://connections:8080}
+  FILES_URL: ${FILES_URL:-http://files:8080}
   OTEL_PHP_AUTOLOAD_ENABLED: "true"
   OTEL_SERVICE_NAME: sync
   OTEL_TRACES_EXPORTER: otlp
@@ -52,8 +56,10 @@ services:
       personal-hub.metrics: "8080"
       # The events it publishes (personal-hub contract/labels.md); it consumes none. The outside
       # services it talks to directly: the feeds it reads on the web.
-      personal-hub.events.publishes: sync.item.received
-      personal-hub.external: web-feeds
+      personal-hub.events.publishes: sync.item.received, sync.export.received, sync.notification.requested
+      personal-hub.external: web-feeds, imdb
+      # Its connections.yaml (public/connections.yaml): the IMDb login, whose cookie connections keeps.
+      personal-hub.connections: "true"
       personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
       # Its volumes besides sync-cache (personal-hub contract: temporary files).
       personal-hub.writable-volumes: sync-traces
@@ -69,8 +75,8 @@ services:
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
     command: vendor/bin/turnout worker:run
     labels:
-      # The feeds it fetches on schedule.
-      personal-hub.external: web-feeds
+      # The feeds and the IMDb account it fetches on schedule.
+      personal-hub.external: web-feeds, imdb
     environment:
       <<: *environment
       # A long-running worker exports each span as it ends (batches would wait for the next one).
