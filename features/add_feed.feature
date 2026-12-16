@@ -10,11 +10,18 @@ Feature: Add a feed
     - A source is fetched every 5 minutes to 7 days, and keeps 1 to 1000 items.
     - A new feed is on. It does not announce yet: its first fetch only fills the store, so it does
       not announce everything its feed holds.
+    - A feed's items take their page from their link, unless the feed says to take it from their
+      guid (a torrent site, whose link is the .torrent file).
 
   Scenario: A feed is added
     When the owner adds the feed "telex" at "https://telex.hu/rss"
     Then the source "telex" is followed
     And it is on, and not announcing yet
+
+  Scenario: A torrent site's items take their page from their guid
+    When the owner adds the feed "nyaa" at "https://nyaa.si/?page=rss&c=1_2&f=2", its items' page in their guid
+    Then the source "nyaa" is followed
+    And the feed of "nyaa" is read taking its items' page from their guid
 
   Scenario: A name that is taken is refused
     Given the owner added the feed "telex" at "https://telex.hu/rss"

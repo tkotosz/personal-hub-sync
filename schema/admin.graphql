@@ -9,6 +9,14 @@ enum SyncSourceKind {
   FEED
 }
 
+"Which field of a feed's items is their page."
+enum SyncItemLink {
+  "The item's link (most feeds)."
+  LINK
+  "Its guid (an Atom entry's id) when that is a web address, else its link: for a torrent site, whose link is the .torrent file."
+  GUID
+}
+
 """
 A source the sync service follows. Its new items are announced as sync.item.received events, except
 on the first fetch that works after it was added or its URL changed (that fetch only fills the store).
@@ -26,6 +34,8 @@ type SyncSource {
   keep: Int!
   "A feed's URL; null for other kinds."
   feedUrl: String
+  "A feed's: which field of its items is their page (url)."
+  itemLink: SyncItemLink!
   "Whether new items are announced: false until a fetch works after the source was added or its URL changed."
   announcing: Boolean!
   createdAt: DateTime!
@@ -118,6 +128,8 @@ input AddSyncFeedInput {
   name: String!
   "The feed's http or https URL."
   url: String!
+  "Which field of its items is their page."
+  itemLink: SyncItemLink = LINK
   "Seconds between fetches: 300 to 604800."
   fetchEverySeconds: Int = 1800
   "How many items to keep, the newest: 1 to 1000."
@@ -132,6 +144,8 @@ input UpdateSyncSourceInput {
   keep: Int
   "A feed's new URL: the next fetch that works only fills the store, it announces nothing."
   feedUrl: String
+  "Which field of a feed's items is their page, from the next fetch on (items kept keep theirs)."
+  itemLink: SyncItemLink
 }
 
 type Query {

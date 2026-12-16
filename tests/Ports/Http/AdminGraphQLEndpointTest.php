@@ -28,6 +28,7 @@ use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
 use App\Domain\InvalidSourceName;
 use App\Domain\Item;
+use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
 use App\Domain\KeepCount;
 use App\Domain\Problem;
@@ -197,7 +198,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             ShowSource::class => StandIn::giving(new ListedSource(self::source(), 0, null)),
         ]);
 
-        self::assertEquals(new NewFeed('telex', 'https://telex.hu/rss', 1800, 200), $add->received());
+        self::assertEquals(new NewFeed('telex', 'https://telex.hu/rss', ItemLink::Link, 1800, 200), $add->received());
         self::assertSame(['data' => ['addSyncFeed' => [
             'source' => ['id' => self::ID, 'itemCount' => 0],
             'userErrors' => [],
@@ -375,6 +376,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             $interval,
             $keep,
             $url,
+            ItemLink::Link,
             true,
             new DateTimeImmutable('2026-12-16T08:00:00Z'),
             new SourceStatus(

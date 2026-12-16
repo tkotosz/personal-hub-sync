@@ -9,6 +9,7 @@ use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\ItemLink;
 use App\Domain\KeepCount;
 use App\Domain\Source;
 use App\Domain\SourceKind;
@@ -30,11 +31,23 @@ final class InMemorySources implements Sources, ListedSources
     public function addFeed(
         SourceName $name,
         FeedUrl $url,
+        ItemLink $itemLink,
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,
     ): Source {
-        $source = new Source(Uuid7::at($at), $name, SourceKind::Feed, true, $interval, $keep, $url, false, $at);
+        $source = new Source(
+            Uuid7::at($at),
+            $name,
+            SourceKind::Feed,
+            true,
+            $interval,
+            $keep,
+            $url,
+            $itemLink,
+            false,
+            $at,
+        );
         $this->sources[$source->id] = $source;
 
         return $source;

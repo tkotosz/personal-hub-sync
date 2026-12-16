@@ -6,6 +6,7 @@ namespace App\Application\AddFeed\Data;
 
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\ItemLink;
 use App\Domain\KeepCount;
 use App\Domain\SourceName;
 use Tkotosz\NoThrow\NoThrow;
@@ -17,6 +18,7 @@ final readonly class CheckedFeed
     public function __construct(
         public SourceName $name,
         public FeedUrl $url,
+        public ItemLink $itemLink,
         public FetchInterval $interval,
         public KeepCount $keep,
     ) {

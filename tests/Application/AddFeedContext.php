@@ -10,6 +10,7 @@ use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
 use App\Domain\InvalidSourceName;
+use App\Domain\ItemLink;
 use App\Domain\Source;
 use App\Domain\SourceNameTaken;
 use Behat\Behat\Context\Context;
@@ -30,6 +31,15 @@ final class AddFeedContext implements Context
     public function theOwnerAddsTheFeed(string $name, string $url): void
     {
         $this->add($name, $url, 1800, 200);
+    }
+
+    #[When('the owner adds the feed :name at :url, its items\' page in their guid')]
+    public function theOwnerAddsTheFeedWithItsPageInTheGuid(string $name, string $url): void
+    {
+        $this->lastResult->value = $this->pipelines->run(
+            AddFeed::class,
+            new NewFeed($name, $url, ItemLink::Guid, 1800, 200),
+        );
     }
 
     #[When('the owner adds the feed :name at :url, fetched every :seconds seconds, keeping :keep items')]
@@ -63,6 +73,9 @@ final class AddFeedContext implements Context
 
     private function add(string $name, string $url, int $seconds, int $keep): void
     {
-        $this->lastResult->value = $this->pipelines->run(AddFeed::class, new NewFeed($name, $url, $seconds, $keep));
+        $this->lastResult->value = $this->pipelines->run(
+            AddFeed::class,
+            new NewFeed($name, $url, ItemLink::Link, $seconds, $keep),
+        );
     }
 }

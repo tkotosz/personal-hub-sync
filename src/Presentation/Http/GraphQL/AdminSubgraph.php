@@ -24,6 +24,7 @@ use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
 use App\Domain\InvalidSourceName;
 use App\Domain\Item;
+use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
 use App\Domain\Problem;
 use App\Domain\Source;
@@ -160,6 +161,7 @@ final class AdminSubgraph
         $source = $this->pipelines->run(AddFeed::class, new NewFeed(
             self::string($input, 'name'),
             self::string($input, 'url'),
+            self::itemLink($input) ?? ItemLink::Link,
             is_int($input['fetchEverySeconds'] ?? null) ? $input['fetchEverySeconds'] : 1800,
             is_int($input['keep'] ?? null) ? $input['keep'] : 200,
         ));
@@ -187,6 +189,7 @@ final class AdminSubgraph
             is_int($input['fetchEverySeconds'] ?? null) ? $input['fetchEverySeconds'] : null,
             is_int($input['keep'] ?? null) ? $input['keep'] : null,
             is_string($input['feedUrl'] ?? null) ? $input['feedUrl'] : null,
+            self::itemLink($input),
         ));
 
         return match (true) {
@@ -311,6 +314,7 @@ final class AdminSubgraph
             'fetchEverySeconds' => $source->interval->seconds(),
             'keep' => $source->keep->count(),
             'feedUrl' => $source->feedUrl?->asString(),
+            'itemLink' => strtoupper($source->itemLink->value),
             'announcing' => $source->announcing,
             'createdAt' => self::time($source->createdAt),
             'status' => [
@@ -385,6 +389,18 @@ final class AdminSubgraph
     private static function after(array $args): ?string
     {
         return Connection::decodeCursor(is_string($args['after'] ?? null) ? $args['after'] : null);
+    }
+
+    /**
+     * The input's item link (`LINK`, `GUID`), or null when it gives none.
+     *
+     * @param array<string, mixed> $input
+     */
+    private static function itemLink(array $input): ?ItemLink
+    {
+        $value = $input['itemLink'] ?? null;
+
+        return is_string($value) ? ItemLink::tryFrom(strtolower($value)) : null;
     }
 
     /** @param array<string, mixed> $args */

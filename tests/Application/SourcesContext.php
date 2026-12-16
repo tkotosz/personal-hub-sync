@@ -13,6 +13,7 @@ use App\Application\FetchSource\FetchSource;
 use App\Application\Shared\ById;
 use App\Domain\FetchProblem;
 use App\Domain\Item;
+use App\Domain\ItemLink;
 use App\Domain\Source;
 use App\Domain\SourceNotFound;
 use App\Infrastructure\InMemory\InMemoryFeeds;
@@ -43,7 +44,7 @@ final class SourcesContext implements Context
     #[Given('the owner added the feed :name at :url')]
     public function theOwnerAddedTheFeed(string $name, string $url): void
     {
-        $source = $this->pipelines->run(AddFeed::class, new NewFeed($name, $url, 1800, 200));
+        $source = $this->pipelines->run(AddFeed::class, new NewFeed($name, $url, ItemLink::Link, 1800, 200));
         Assert::isInstanceOf($source, Source::class);
     }
 

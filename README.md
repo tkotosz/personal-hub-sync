@@ -10,8 +10,11 @@ the platform's service contract (personal-hub `docs/architecture.md`, section 7)
 
 A source is read by an adapter of its kind. One kind so far:
 
-- **Feed:** any RSS 2.0, RSS 1.0 or Atom feed (news sites, blogs, a YouTube channel's feed),
-  added as data (`addSyncFeed`, the `sync_add_feed` tool), no code and no deploy.
+- **Feed:** any RSS 2.0, RSS 1.0 or Atom feed (news sites, blogs, a YouTube channel's feed, a
+  torrent site's uploads), added as data (`addSyncFeed`, the `sync_add_feed` tool), no code and no
+  deploy. A feed's `itemLink` says which field of its items is their page: `LINK` (most feeds) or
+  `GUID` (nyaa.si, whose link is the `.torrent` file; a guid that is no web address falls back to
+  the link).
 
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7

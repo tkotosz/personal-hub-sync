@@ -5,7 +5,7 @@ query SyncSources($first: Int = 50, $after: String)
 @mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, …), oldest first: each with its id, name, settings, how many items are kept, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items.") {
   syncSources(first: $first, after: $after) {
     nodes {
-      id name kind enabled fetchEverySeconds keep feedUrl announcing createdAt itemCount newestItemAt
+      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt
       status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
     }
     pageInfo { hasNextPage endCursor }
@@ -40,18 +40,18 @@ mutation SyncFetchNow($id: ID!)
   }
 }
 
-mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, $keep: Int, $feedUrl: String)
-@mcpTool(name: "sync_update_source", description: "Changes a source (by its id from sync_sources): switch it on or off (`enabled`), how often it is fetched (`fetchEverySeconds`, 300 to 604800), how many items are kept (`keep`, 1 to 1000), a feed's URL. Leave out what stays. After a URL change the next fetch that works announces nothing. userErrors explains a refused value.") {
-  updateSyncSource(input: { id: $id, enabled: $enabled, fetchEverySeconds: $fetchEverySeconds, keep: $keep, feedUrl: $feedUrl }) {
-    source { id name enabled fetchEverySeconds keep feedUrl announcing }
+mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, $keep: Int, $feedUrl: String, $itemLink: SyncItemLink)
+@mcpTool(name: "sync_update_source", description: "Changes a source (by its id from sync_sources): switch it on or off (`enabled`), how often it is fetched (`fetchEverySeconds`, 300 to 604800), how many items are kept (`keep`, 1 to 1000), a feed's URL, which field of its items is their page (`itemLink`: LINK, or GUID for a torrent site whose link is the .torrent file). Leave out what stays. After a URL change the next fetch that works announces nothing. userErrors explains a refused value.") {
+  updateSyncSource(input: { id: $id, enabled: $enabled, fetchEverySeconds: $fetchEverySeconds, keep: $keep, feedUrl: $feedUrl, itemLink: $itemLink }) {
+    source { id name enabled fetchEverySeconds keep feedUrl itemLink announcing }
     userErrors { path code message }
   }
 }
 
-mutation SyncAddFeed($name: String!, $url: String!, $fetchEverySeconds: Int = 1800, $keep: Int = 200)
-@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed). `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
-  addSyncFeed(input: { name: $name, url: $url, fetchEverySeconds: $fetchEverySeconds, keep: $keep }) {
-    source { id name feedUrl fetchEverySeconds keep enabled }
+mutation SyncAddFeed($name: String!, $url: String!, $itemLink: SyncItemLink = LINK, $fetchEverySeconds: Int = 1800, $keep: Int = 200)
+@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed, a torrent site's uploads). `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. `itemLink`: which field of its items is their page: LINK (default), or GUID for a torrent site whose link is the .torrent file (nyaa). Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
+  addSyncFeed(input: { name: $name, url: $url, itemLink: $itemLink, fetchEverySeconds: $fetchEverySeconds, keep: $keep }) {
+    source { id name feedUrl itemLink fetchEverySeconds keep enabled }
     userErrors { path code message }
   }
 }

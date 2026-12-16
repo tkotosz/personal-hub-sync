@@ -11,6 +11,7 @@ use App\Domain\FetchInterval;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Domain\Item;
+use App\Domain\ItemLink;
 use App\Domain\Items;
 use App\Domain\KeepCount;
 use App\Domain\Problem;
@@ -82,7 +83,14 @@ final class StoresTest extends TestCase
         self::assertFalse($telex->announcing);
 
         $problem = new Problem(new DateTimeImmutable('2026-12-16T09:00:00.123Z'), 'Gone (HTTP 404)', 'Change it.');
-        $changed = $telex->withSettings(false, self::interval(3600), self::keep(50), self::url('https://telex.hu/new'))
+        $changed = $telex
+            ->withSettings(
+                false,
+                self::interval(3600),
+                self::keep(50),
+                self::url('https://telex.hu/new'),
+                ItemLink::Guid,
+            )
             ->fetched(new DateTimeImmutable('2026-12-16T08:30:00.5Z'))
             ->failed($problem);
         $sources->save($changed);
@@ -172,7 +180,7 @@ final class StoresTest extends TestCase
     {
         [$sources, $items] = $adapters();
         $telex = self::feed($sources, 'telex', '2026-12-16T08:00:00Z')
-            ->withSettings(true, self::interval(1800), self::keep(2), null);
+            ->withSettings(true, self::interval(1800), self::keep(2), null, ItemLink::Link);
         $sources->save($telex);
         $at = new DateTimeImmutable('2026-12-16T09:00:00Z');
 
@@ -245,6 +253,7 @@ final class StoresTest extends TestCase
         return $sources->addFeed(
             self::sourceName($name),
             self::url("https://$name.example/rss"),
+            ItemLink::Link,
             self::interval(1800),
             self::keep(200),
             new DateTimeImmutable($at),

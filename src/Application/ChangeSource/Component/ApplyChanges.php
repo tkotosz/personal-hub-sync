@@ -31,6 +31,7 @@ final readonly class ApplyChanges
             $changes->interval ?? $source->interval,
             $changes->keep ?? $source->keep,
             $changes->feedUrl,
+            $changes->itemLink ?? $source->itemLink,
         );
         $this->sources->save($changed);
 

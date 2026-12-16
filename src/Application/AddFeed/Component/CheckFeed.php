@@ -33,7 +33,7 @@ final readonly class CheckFeed
             !$url instanceof FeedUrl => $url,
             !$interval instanceof FetchInterval => $interval,
             !$keep instanceof KeepCount => $keep,
-            default => new CheckedFeed($name, $url, $interval, $keep),
+            default => new CheckedFeed($name, $url, $feed->itemLink, $interval, $keep),
         };
     }
 }

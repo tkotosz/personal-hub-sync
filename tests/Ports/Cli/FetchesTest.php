@@ -9,6 +9,7 @@ use App\Application\AddFeed\Data\NewFeed;
 use App\Application\FetchSource\FetchSource;
 use App\Application\FindDueSources\Data\DueSources;
 use App\Application\FindDueSources\FindDueSources;
+use App\Domain\ItemLink;
 use App\Domain\Source;
 use App\Domain\SourceNotFound;
 use App\Infrastructure\InMemory\InMemoryFeeds;
@@ -85,7 +86,7 @@ final class FetchesTest extends TestCase
     private static function added(Container $container, string $name): Source
     {
         $source = $container->get(Pipelines::class)
-            ->run(AddFeed::class, new NewFeed($name, "https://$name.example/rss", 1800, 200));
+            ->run(AddFeed::class, new NewFeed($name, "https://$name.example/rss", ItemLink::Link, 1800, 200));
 
         return $source instanceof Source ? $source : throw new LogicException("$name was not added");
     }

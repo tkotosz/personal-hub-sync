@@ -18,6 +18,7 @@ interface Sources
     public function addFeed(
         SourceName $name,
         FeedUrl $url,
+        ItemLink $itemLink,
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,

@@ -6,6 +6,7 @@ namespace App\Application\ChangeSource\Data;
 
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\ItemLink;
 use App\Domain\KeepCount;
 use Tkotosz\NoThrow\NoThrow;
 
@@ -19,6 +20,7 @@ final readonly class CheckedChanges
         public ?FetchInterval $interval,
         public ?KeepCount $keep,
         public ?FeedUrl $feedUrl,
+        public ?ItemLink $itemLink,
     ) {
     }
 }

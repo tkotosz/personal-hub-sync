@@ -8,6 +8,7 @@ use App\Domain\FeedReader;
 use App\Domain\FeedUrl;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItems;
+use App\Domain\ItemLink;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -24,7 +25,7 @@ final readonly class HttpFeedReader implements FeedReader
     {
     }
 
-    public function read(FeedUrl $url): IncomingItems|FetchProblem
+    public function read(FeedUrl $url, ItemLink $itemLink): IncomingItems|FetchProblem
     {
         try {
             $response = $this->http->request('GET', $url->asString(), [
@@ -61,7 +62,7 @@ final readonly class HttpFeedReader implements FeedReader
             );
         }
 
-        return $this->parser->parse($body) ?? new FetchProblem(
+        return $this->parser->parse($body, $itemLink) ?? new FetchProblem(
             'The address gave no RSS or Atom feed',
             'Check the feed URL: opened in a browser, it shows XML.',
         );

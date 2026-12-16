@@ -9,6 +9,7 @@ use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\ItemLink;
 use App\Domain\KeepCount;
 use App\Domain\Problem;
 use App\Domain\Source;
@@ -27,7 +28,8 @@ use function Safe\preg_match;
 /** The sources in the service's PostgreSQL database (`migrations/001-sync.sql`). */
 final readonly class PostgresSources implements Sources, ListedSources
 {
-    private const string COLUMNS = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, announcing';
+    private const string COLUMNS
+        = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing';
 
     public function __construct(private PDO $pdo)
     {
@@ -36,14 +38,26 @@ final readonly class PostgresSources implements Sources, ListedSources
     public function addFeed(
         SourceName $name,
         FeedUrl $url,
+        ItemLink $itemLink,
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,
     ): Source {
-        $source = new Source(Uuid7::at($at), $name, SourceKind::Feed, true, $interval, $keep, $url, false, $at);
+        $source = new Source(
+            Uuid7::at($at),
+            $name,
+            SourceKind::Feed,
+            true,
+            $interval,
+            $keep,
+            $url,
+            $itemLink,
+            false,
+            $at,
+        );
         try {
             $this->pdo->prepare(
-                'INSERT INTO sources (' . self::COLUMNS . ', created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO sources (' . self::COLUMNS . ', created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             )->execute([
                 $source->id,
                 $name->asString(),
@@ -52,6 +66,7 @@ final readonly class PostgresSources implements Sources, ListedSources
                 $interval->seconds(),
                 $keep->count(),
                 $url->asString(),
+                $itemLink->value,
                 'false',
                 Times::write($at),
             ]);
@@ -85,7 +100,8 @@ final readonly class PostgresSources implements Sources, ListedSources
         $status = $source->status;
         try {
             $this->pdo->prepare(
-                'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?, feed_url = ?, announcing = ?,'
+                'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?, feed_url = ?, feed_item_link = ?,'
+                . ' announcing = ?,'
                 . ' last_fetch_at = ?, last_success_at = ?, failing_since = ?, problem_at = ?, problem_message = ?,'
                 . ' problem_what_to_do = ? WHERE id = ?',
             )->execute([
@@ -93,6 +109,7 @@ final readonly class PostgresSources implements Sources, ListedSources
                 $source->interval->seconds(),
                 $source->keep->count(),
                 $source->feedUrl?->asString(),
+                $source->itemLink->value,
                 $source->announcing ? 'true' : 'false',
                 Times::write($status->lastFetchAt),
                 Times::write($status->lastSuccessAt),
@@ -221,8 +238,9 @@ final readonly class PostgresSources implements Sources, ListedSources
         $keep = KeepCount::from(is_numeric($row['keep'] ?? null) ? (int) $row['keep'] : 0);
         $url = is_string($row['feed_url'] ?? null) ? FeedUrl::from($row['feed_url']) : null;
         $createdAt = Times::read($row['created_at'] ?? null);
+        $itemLink = ItemLink::tryFrom(is_string($row['feed_item_link'] ?? null) ? $row['feed_item_link'] : '');
         if (
-            !is_string($id) || $id === '' || !$name instanceof SourceName || $kind === null
+            $itemLink === null || !is_string($id) || $id === '' || !$name instanceof SourceName || $kind === null
             || !$interval instanceof FetchInterval || !$keep instanceof KeepCount
             || ($url !== null && !$url instanceof FeedUrl) || $createdAt === null
         ) {
@@ -238,6 +256,7 @@ final readonly class PostgresSources implements Sources, ListedSources
             $interval,
             $keep,
             $url,
+            $itemLink,
             (bool) ($row['announcing'] ?? false),
             $createdAt,
             new SourceStatus(

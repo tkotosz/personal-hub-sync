@@ -23,6 +23,13 @@ final readonly class SaveFeed
             return new SourceNameTaken($feed->name);
         }
 
-        return $this->sources->addFeed($feed->name, $feed->url, $feed->interval, $feed->keep, $this->clock->now());
+        return $this->sources->addFeed(
+            $feed->name,
+            $feed->url,
+            $feed->itemLink,
+            $feed->interval,
+            $feed->keep,
+            $this->clock->now(),
+        );
     }
 }

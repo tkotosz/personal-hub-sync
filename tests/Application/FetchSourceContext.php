@@ -6,6 +6,8 @@ namespace App\Tests\Application;
 
 use App\Application\FetchSource\FetchSource;
 use App\Application\Shared\ById;
+use App\Domain\ItemLink;
+use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\Named;
 use App\Tests\Support\TestClock;
@@ -21,6 +23,7 @@ final class FetchSourceContext implements Context
     public function __construct(
         private readonly Pipelines $pipelines,
         private readonly InMemorySources $sources,
+        private readonly InMemoryFeeds $feeds,
         private readonly TestClock $clock,
         private readonly LastResult $lastResult,
     ) {
@@ -44,6 +47,13 @@ final class FetchSourceContext implements Context
             FetchSource::class,
             new ById('01a27107-0000-7000-8000-000000000000'),
         );
+    }
+
+    #[Then('the feed of :name is read taking its items\' page from their guid')]
+    public function theFeedIsReadTakingItsItemsPageFromTheirGuid(string $name): void
+    {
+        $this->theSourceIsFetched($name);
+        Assert::same($this->feeds->itemLinks, [ItemLink::Guid]);
     }
 
     #[Then('the source :name is failing since its last fetch')]

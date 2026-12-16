@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Infrastructure\Feeds;
 use App\Domain\FeedUrl;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItems;
+use App\Domain\ItemLink;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
 use LogicException;
@@ -27,7 +28,7 @@ final class HttpFeedReaderTest extends TestCase
             return new MockResponse('<rss><channel><item><guid>1</guid><title>A</title></item></channel></rss>');
         });
 
-        $read = new HttpFeedReader($client, new FeedParser())->read(self::url());
+        $read = new HttpFeedReader($client, new FeedParser())->read(self::url(), ItemLink::Link);
 
         self::assertInstanceOf(IncomingItems::class, $read);
         self::assertSame('A', $read->items[0]->title);
@@ -87,7 +88,7 @@ final class HttpFeedReaderTest extends TestCase
 
     private static function reading(MockResponse $response): IncomingItems|FetchProblem
     {
-        return new HttpFeedReader(new MockHttpClient($response), new FeedParser())->read(self::url());
+        return new HttpFeedReader(new MockHttpClient($response), new FeedParser())->read(self::url(), ItemLink::Link);
     }
 
     private static function url(): FeedUrl

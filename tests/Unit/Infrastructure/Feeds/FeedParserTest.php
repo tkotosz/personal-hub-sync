@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Infrastructure\Feeds;
 
 use App\Domain\IncomingItem;
+use App\Domain\ItemLink;
 use App\Infrastructure\Feeds\FeedParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -101,6 +102,34 @@ final class FeedParserTest extends TestCase
         self::assertEquals(new DateTimeImmutable('2026-12-16T06:30:00Z'), $items[0]->publishedAt);
     }
 
+    public function testATorrentSitesItemTakesItsPageFromItsGuidWhenAsked(): void
+    {
+        $xml = <<<'XML'
+            <rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa" version="2.0"><channel><item>
+              <title>[SubsPlease] A Show - 01 (1080p) [ABCD1234].mkv</title>
+              <link>https://torrents.example/download/1.torrent</link>
+              <guid isPermaLink="true">https://torrents.example/view/1</guid>
+              <nyaa:category>Anime - English-translated</nyaa:category>
+            </item></channel></rss>
+            XML;
+
+        $byGuid = self::parse($xml, ItemLink::Guid)[0];
+        self::assertSame('https://torrents.example/view/1', $byGuid->url);
+        self::assertSame('https://torrents.example/view/1', $byGuid->sourceItemId);
+        self::assertSame(['category' => ['Anime - English-translated']], $byGuid->fields);
+        self::assertSame('https://torrents.example/download/1.torrent', self::parse($xml)[0]->url);
+    }
+
+    public function testAGuidThatIsNoWebAddressFallsBackToTheLink(): void
+    {
+        $items = self::parse(
+            '<rss><channel><item><guid>news-1</guid><link>https://news.example/1</link></item></channel></rss>',
+            ItemLink::Guid,
+        );
+
+        self::assertSame('https://news.example/1', $items[0]->url);
+    }
+
     public function testAnItemWithNeitherIdNorLinkGetsAHashOfItsTitleAndDate(): void
     {
         $items = self::parse('<rss><channel><item><title>Only a title</title></item></channel></rss>');
@@ -158,7 +187,7 @@ final class FeedParserTest extends TestCase
     #[DataProvider('notFeeds')]
     public function testATextThatIsNoFeedGivesNothing(string $text): void
     {
-        self::assertNull(new FeedParser()->parse($text));
+        self::assertNull(new FeedParser()->parse($text, ItemLink::Link));
     }
 
     public function testAnEmptyFeedGivesNoItems(): void
@@ -178,9 +207,9 @@ final class FeedParserTest extends TestCase
     }
 
     /** @return list<IncomingItem> */
-    private static function parse(string $xml): array
+    private static function parse(string $xml, ItemLink $itemLink = ItemLink::Link): array
     {
-        $parsed = new FeedParser()->parse($xml);
+        $parsed = new FeedParser()->parse($xml, $itemLink);
         self::assertNotNull($parsed, 'the text is a feed');
 
         return $parsed->items;

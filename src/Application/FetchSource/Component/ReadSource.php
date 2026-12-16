@@ -23,6 +23,7 @@ final readonly class ReadSource
         return new Read($source, match ($source->kind) {
             SourceKind::Feed => $this->feeds->read(
                 $source->feedUrl ?? throw new RuntimeException("The feed source {$source->id} has no URL"),
+                $source->itemLink,
             ),
         });
     }

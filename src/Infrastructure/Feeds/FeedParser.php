@@ -6,6 +6,7 @@ namespace App\Infrastructure\Feeds;
 
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
+use App\Domain\ItemLink;
 use DateTimeImmutable;
 use DateTimeZone;
 use DOMDocument;
@@ -20,7 +21,8 @@ use function Safe\preg_replace;
 /**
  * A feed's text made into items: RSS 2.0 (`rss/channel/item`), RSS 1.0 (`rdf:RDF/item`) and Atom
  * (`feed/entry`), namespaces ignored. Per item: the source's id (guid, Atom id or rdf:about; else
- * the link; else a hash of the title and date), the title and link, the publishing time, and the
+ * the link; else a hash of the title and date), the title, its page (its link; or its guid or
+ * Atom id when asked, and that is a web address), the publishing time, and the
  * fields `author`, `category` and `summary` (text without markup, at most 500 characters). At
  * most 500 items, as the feed lists them. No entity is expanded and nothing is loaded from the
  * network while parsing.
@@ -33,7 +35,7 @@ final readonly class FeedParser
     private const int MAX_SUMMARY = 500;
 
     /** The items, or null when the text is no feed. */
-    public function parse(string $xml): ?IncomingItems
+    public function parse(string $xml, ItemLink $itemLink): ?IncomingItems
     {
         $document = new DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -60,7 +62,9 @@ final readonly class FeedParser
         $items = [];
         foreach ($entries as $entry) {
             if ($entry instanceof DOMElement) {
-                $items[] = $root->localName === 'feed' ? self::atomEntry($entry) : self::rssItem($entry);
+                $items[] = $root->localName === 'feed'
+                    ? self::atomEntry($entry, $itemLink)
+                    : self::rssItem($entry, $itemLink);
             }
             if (count($items) === self::MAX_ITEMS) {
                 break;
@@ -70,17 +74,18 @@ final readonly class FeedParser
         return new IncomingItems($items);
     }
 
-    private static function rssItem(DOMElement $item): IncomingItem
+    private static function rssItem(DOMElement $item, ItemLink $itemLink): IncomingItem
     {
         $link = self::text($item, 'link');
         $published = self::time(self::text($item, 'pubDate') ?? self::text($item, 'date'));
         $title = self::plain(self::text($item, 'title') ?? '', self::MAX_TITLE);
-        $id = self::text($item, 'guid') ?? self::attribute($item, 'about') ?? $link;
+        $guid = self::text($item, 'guid');
+        $id = $guid ?? self::attribute($item, 'about') ?? $link;
 
         return new IncomingItem(
             self::id($id, $title, $published),
             $title,
-            self::url($link),
+            self::page($link, $guid, $itemLink),
             $published,
             self::fields(
                 [...self::texts($item, 'author'), ...self::texts($item, 'creator')],
@@ -90,9 +95,10 @@ final readonly class FeedParser
         );
     }
 
-    private static function atomEntry(DOMElement $entry): IncomingItem
+    private static function atomEntry(DOMElement $entry, ItemLink $itemLink): IncomingItem
     {
         $link = self::atomLink($entry);
+        $id = self::text($entry, 'id');
         $published = self::time(self::text($entry, 'published') ?? self::text($entry, 'updated'));
         $title = self::plain(self::text($entry, 'title') ?? '', self::MAX_TITLE);
         $authors = [];
@@ -111,9 +117,9 @@ final readonly class FeedParser
         }
 
         return new IncomingItem(
-            self::id(self::text($entry, 'id') ?? $link, $title, $published),
+            self::id($id ?? $link, $title, $published),
             $title,
-            self::url($link),
+            self::page($link, $id, $itemLink),
             $published,
             self::fields($authors, $categories, self::text($entry, 'summary') ?? self::text($entry, 'content')),
         );
@@ -164,6 +170,12 @@ final readonly class FeedParser
         }
 
         return strlen($id) > self::MAX_ID ? 'sha1:' . sha1($id) : $id;
+    }
+
+    /** The item's page: its link, or its guid when asked and that is a web address. */
+    private static function page(?string $link, ?string $guid, ItemLink $itemLink): ?string
+    {
+        return ($itemLink === ItemLink::Guid ? self::url($guid) : null) ?? self::url($link);
     }
 
     private static function url(?string $link): ?string

@@ -9,6 +9,7 @@ use App\Domain\FeedUrl;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
+use App\Domain\ItemLink;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
 use App\Infrastructure\InMemory\InMemoryFeeds;
@@ -55,7 +56,7 @@ final class FeedReaderTest extends TestCase
     #[DataProvider('readers')]
     public function testAFeedGivesItsItemsAsItListsThem(Closure $reader): void
     {
-        $read = $reader()->read(self::url(self::FEED));
+        $read = $reader()->read(self::url(self::FEED), ItemLink::Link);
 
         self::assertInstanceOf(IncomingItems::class, $read);
         self::assertSame(['B', 'A'], array_map(static fn (IncomingItem $item): string => $item->title, $read->items));
@@ -72,7 +73,7 @@ final class FeedReaderTest extends TestCase
         self::assertEquals(new FetchProblem(
             'The feed is not at this address any more (HTTP 404)',
             "Find the site's feed URL and change the source's URL.",
-        ), $reader()->read(self::url(self::GONE)));
+        ), $reader()->read(self::url(self::GONE), ItemLink::Link));
     }
 
     private static function url(string $url): FeedUrl

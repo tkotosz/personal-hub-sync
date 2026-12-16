@@ -29,7 +29,14 @@ final readonly class CheckChanges
             $interval instanceof InvalidFetchInterval => $interval,
             $keep instanceof InvalidKeepCount => $keep,
             $url instanceof InvalidFeedUrl => $url,
-            default => new CheckedChanges($changes->id, $changes->enabled, $interval, $keep, $url),
+            default => new CheckedChanges(
+                $changes->id,
+                $changes->enabled,
+                $interval,
+                $keep,
+                $url,
+                $changes->itemLink,
+            ),
         };
     }
 }
