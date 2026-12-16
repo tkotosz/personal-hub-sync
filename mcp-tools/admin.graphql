@@ -1,0 +1,19 @@
+# The service's tools for Claude (personal-hub contract/mcp-tools.md): one named operation per
+# tool; inputs come from the variables, descriptions from the directive and the schema.
+
+query SyncListNotes($first: Int = 20, $after: String)
+@mcpTool(name: "sync_list_notes", description: "Lists the example's notes, newest first. Page with `after` = the previous page's endCursor.") {
+  syncNotes(first: $first, after: $after) {
+    nodes { id text createdAt acknowledgedAt }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+mutation SyncCreateNote($text: String!)
+@mcpTool(name: "sync_create_note", description: "Writes a note (1 to 500 characters). userErrors explains a refused text.") {
+  createSyncNote(input: { text: $text }) {
+    note { id text createdAt }
+    userErrors { path code message }
+  }
+}

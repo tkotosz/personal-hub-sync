@@ -1,0 +1,50 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@shareable"])
+
+"Point in time, UTC, ISO 8601 with milliseconds."
+scalar DateTime
+
+"A note: the example of a service made from the sync (replace it with the service's own data)."
+type SyncNote {
+  id: ID!
+  text: String!
+  createdAt: DateTime!
+  "When the service's own event consumer handled the note's sync.note.created event; null until then."
+  acknowledgedAt: DateTime
+}
+
+type SyncNoteConnection {
+  nodes: [SyncNote!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PageInfo @shareable {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type UserError @shareable {
+  path: [String!]
+  code: String!
+  message: String!
+}
+
+type SyncNotePayload {
+  note: SyncNote
+  userErrors: [UserError!]!
+}
+
+input CreateSyncNoteInput {
+  "1 to 500 characters, not only spaces."
+  text: String!
+}
+
+type Query {
+  "Newest first."
+  syncNotes(first: Int = 20, after: String): SyncNoteConnection!
+}
+
+type Mutation {
+  "Writes a note and announces it (sync.note.created)."
+  createSyncNote(input: CreateSyncNoteInput!): SyncNotePayload!
+}
