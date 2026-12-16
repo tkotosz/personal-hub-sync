@@ -7,11 +7,16 @@ image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
 
 - Hub conventions as plain code: `src/Presentation/Http/GraphQL/` (the subgraph, resolvers
   running use cases; expected problems as `userErrors`, a `BrokenPipe` as a GraphQL error),
-  `src/Presentation/Http/Operations/` (health, metrics, tool file), `src/Presentation/Events/`
-  (the queue's bindings and the handler: one use case per event type, deduplicated by event id),
-  `src/Presentation/Cli/` (`db:migrate`, `worker:run`), `config/services.php` (database, broker,
-  outbox, logger, the runs kept, the spans). A change that records an event records it through
-  `EventRecorder` inside the change's own transaction (`PostgresNotes::add()`).
+  `src/Presentation/Http/Operations/` (health, metrics, tool file), `src/Presentation/Cli/`
+  (`db:migrate`, `worker:run`: the outbox sent, and the sources due fetched by `Fetches`, each in a
+  run of its own), `config/services.php` (database, broker, outbox, feed reader, logger, the runs
+  kept, the spans). The service consumes no events. A change that records an event records it
+  through `EventRecorder` inside the change's own transaction (`PostgresItems::keepNew()`).
+- A source's kind is read by its adapter: `ReadSource` picks it by `SourceKind`. A new kind of
+  source is a domain interface for what reads it, an adapter in `src/Infrastructure/`, a case in
+  `SourceKind` and in `ReadSource`; everything else (the store, the schedule, the events, the
+  status, the tools) is shared. A problem out there is a `FetchProblem` value with what to do,
+  never an exception.
 - Runs: the runs where a step threw are kept in `var/traces/` (`Traces`: no values, 200 a
   pipeline), a named volume in production (README "Failed runs"); every run and stage is a span
   (`Spans`, the container's `Observer`), nested in the request's or the event's span; the kernel's
@@ -36,14 +41,14 @@ image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
   by hand in `src/Presentation/Cli/Cli.php`.
 - An endpoint, a use case, a command, and a flow several share, is a class making its pipeline:
   the flow returned by `__invoke()`, its `@return` naming the errors it can give, its steps named
-  by class (`->pipe(SaveNote::class)`). The kernel has the container make every class named; a
+  by class (`->pipe(SaveFeed::class)`). The kernel has the container make every class named; a
   class's dependencies go in its own constructor, never passed along.
 - A console command is marked `#[Command('group:name', …)]`: from its input class (constructor
   parameters marked `#[Argument]` / `#[Option]`) to an `Outcome`, every error answered
   (`SomethingBroke` last).
 - Steps are small classes with typed `__invoke()`. A domain error is a value returned, never an
   exception thrown.
-- A value with a rule is a value object (`NoteText`: a private constructor, `from()` giving the
+- A value with a rule is a value object (`SourceName`: a private constructor, `from()` giving the
   value or a domain error, `asString()`, `equals()`); what holds one holds a valid one. Every
   dependency is required: no optional constructor argument with a default object.
 - PHP's functions that fail by returning `false` are called as their `Safe\` versions
@@ -91,8 +96,8 @@ missing: harmless here):
   their file and line, the errors each stage gives, what answers them, and `⚡` on a stage that may
   throw. `turnout map <text>` shows only the routes and commands whose name, path or class holds
   the text; `--no-files` leaves the files out. The GraphQL endpoint is one route: the use cases its
-  resolvers run are in `src/Presentation/Http/GraphQL/AdminSubgraph.php`, the event handler's in
-  `src/Presentation/Events/HandleEvent.php`.
+  resolvers run are in `src/Presentation/Http/GraphQL/AdminSubgraph.php`, the worker's in
+  `src/Presentation/Cli/Worker/Fetches.php`.
 - `vendor/bin/turnout runs`: the runs kept in `var/traces/`, newest first, one line each: when,
   the label, the outcome (a value, which error, or broken) and the stage that broke. `--failed`
   shows the failed runs only.
@@ -108,8 +113,14 @@ missing: harmless here):
 Each with what to do instead. Add one when you find it; one fixed in Turnout or the SDK leaves the
 list.
 
+- A PHPUnit test's helper method must not be named after one of `TestCase`'s own (`name()`,
+  `count()`): it is a fatal error, not a lint finding. Name it for what it gives (`sourceName()`).
+- PostgreSQL's prepared statements take a named parameter once: a query that needs a value twice
+  names it twice (`:source`, `:same_source`).
+- A test helper that reads what changed (the outbox) is marked `@phpstan-impure`, or PHPStan takes
+  its second call's answer to be its first's.
 - List cursors: the SDK's `Connection::encodeCursor()` / `decodeCursor()` hold an id (a UUID),
-  as the example's list pages by id. A list paged by offset writes and reads its own cursor (the
+  as the sources' and items' lists page by id. A list paged by offset writes and reads its own cursor (the
   offset, base64; bills' and matters' `Arguments::cursor()` / `paging()`): `decodeCursor()`
   refuses an offset, and every `after` would give the first page again.
 - Behat: one step text has one definition, whatever its keyword. A method marked `#[Given]` and
