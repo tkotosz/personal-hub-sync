@@ -77,6 +77,15 @@ make down
 
 In personal-hub, `make contract-verify` checks it with the other services.
 
+## Deploying
+
+Every push to main builds its image on Docker Hub (`tkotosz/personal-hub-sync:<commit>`,
+`.github/workflows/image.yml`, needs the repository secret `DOCKERHUB_TOKEN`). `make deploy` puts
+main's latest commit on the server (`bin/deploy`): it waits for that image, gives the service its
+database, broker user and service token on the first deploy, checks the schema against the live
+APIs, then starts it in `/opt/services/sync` and composes the gateways' schemas. The feeds are
+added afterwards, on the Sources screen or with `sync_add_feed`.
+
 ## Failed runs
 
 A run where a step threw (a request, a command, a use case run from a resolver or the worker's

@@ -5,7 +5,7 @@ PLATFORM_DIR ?= ../personal-hub
 COMPOSE := docker compose --env-file .env.docker
 RUN := $(COMPOSE) run --rm --no-TTY
 
-.PHONY: setup up down logs test lint check
+.PHONY: setup up down logs test lint check deploy
 
 setup: ## Create .env.docker with the service's database and broker user (in the running platform)
 	PLATFORM_DIR=$(PLATFORM_DIR) bin/setup
@@ -29,3 +29,6 @@ lint: ## PHPStan and PHPCS
 	$(RUN) sync-dev sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M && vendor/bin/phpcs'
 
 check: test lint
+
+deploy: ## Deploy the latest main commit to the server once its image is on Docker Hub
+	PLATFORM_DIR=$(PLATFORM_DIR) bin/deploy
