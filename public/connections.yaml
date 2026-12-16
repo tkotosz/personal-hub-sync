@@ -1,8 +1,10 @@
 # What sync needs of personal-hub's connections service (its contract/connections.md): the owner
 # pastes the imdb.com cookie on the admin app's Connections screen and grants it to sync, which
-# reads the owner's ratings and watchlist with it (the imdb source).
+# reads the owner's ratings and watchlist with it (the imdb source); and the owner's MyAnimeList app's
+# client id with the username, for the owner's public lists (the myanimelist source).
 uses:
   imdb: {}
+  myanimelist: {}
 providers:
   imdb:
     name: IMDb login
@@ -11,3 +13,10 @@ providers:
       # the browser's Cookie header for imdb.com while logged in (DevTools: the request to
       # www.imdb.com, Copy as cURL, the -b value); never shown again
       - { name: cookie, label: imdb.com cookie, secret: true }
+  myanimelist:
+    name: MyAnimeList (public lists)
+    kind: fields
+    fields:
+      # the client id of the owner's app on MyAnimeList (Account → API); not to be disclosed
+      - { name: client_id, label: Client ID, secret: true }
+      - { name: username, label: MyAnimeList username, secret: false }

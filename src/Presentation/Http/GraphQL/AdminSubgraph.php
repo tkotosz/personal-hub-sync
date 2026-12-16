@@ -417,6 +417,7 @@ final class AdminSubgraph
             'itemCount' => $listed->itemCount,
             'newestItemAt' => self::time($listed->newestItemAt),
             'connection' => $source->kind->connection(),
+            'givesExports' => $source->kind->givesExports(),
             'fetchAsked' => $source->fetchAsked,
         ];
     }

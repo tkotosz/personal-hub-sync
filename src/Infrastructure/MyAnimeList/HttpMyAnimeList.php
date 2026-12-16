@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\MyAnimeList;
+
+use App\Domain\FetchProblem;
+use App\Domain\IncomingItem;
+use App\Domain\IncomingItems;
+use App\Domain\MyAnimeList;
+use App\Domain\MyAnimeListList;
+use DateTimeZone;
+use Exception;
+use JsonException;
+use PersonalHub\Sdk\Connections\Connections;
+use PersonalHub\Sdk\Connections\ConnectionsUnavailable;
+use PersonalHub\Sdk\Connections\NoCredential;
+use Safe\DateTimeImmutable;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/**
+ * The owner's public MyAnimeList lists through MyAnimeList's API v2 (`/users/<name>/animelist`,
+ * `/mangalist`), with the app's client id in `X-MAL-CLIENT-ID` (the connection `myanimelist`
+ * granted to sync: `client_id`, `username`; kept in memory only). Sorted by the list's last change,
+ * newest first, a page of 1000 at a time, read until an entry changed before `since`. Give it an
+ * HTTP client without a logger: the client id is in the headers.
+ */
+final readonly class HttpMyAnimeList implements MyAnimeList
+{
+    private const string API = 'https://api.myanimelist.net/v2';
+    private const string PROVIDER = 'myanimelist';
+    private const int PAGES = 20;
+
+    public function __construct(private HttpClientInterface $http, private Connections $connections)
+    {
+    }
+
+    public function changed(MyAnimeListList $list, ?string $since): IncomingItems|FetchProblem
+    {
+        try {
+            $fields = $this->connections->credential(self::PROVIDER)->fields;
+        } catch (NoCredential $missing) {
+            return new FetchProblem(
+                "No MyAnimeList connection for sync ($missing->reason)",
+                'Fill the MyAnimeList connection (your MyAnimeList app\'s client id and your username) on the'
+                . ' Connections screen and grant it to sync.',
+                true,
+            );
+        } catch (ConnectionsUnavailable) {
+            return new FetchProblem('connections did not answer', 'Nothing, if it passes: the next fetch tries again.');
+        }
+        $clientId = trim($fields['client_id'] ?? '');
+        $username = trim($fields['username'] ?? '');
+        if ($clientId === '' || $username === '') {
+            return self::refused('the connection lacks the client id or the username');
+        }
+        $url = self::API . '/users/' . rawurlencode($username) . "/{$list->value}list?" . http_build_query([
+            'fields' => 'list_status,alternative_titles,media_type,num_episodes,num_chapters',
+            'sort' => 'list_updated_at',
+            'limit' => 1000,
+            'nsfw' => 'true',
+        ]);
+        $items = [];
+        for ($page = 0; $page < self::PAGES && $url !== null; ++$page) {
+            $answer = $this->get($url, $clientId, $list);
+            if ($answer instanceof FetchProblem) {
+                return $answer;
+            }
+            $data = is_array($answer['data'] ?? null) ? $answer['data'] : [];
+            foreach ($data as $entry) {
+                $item = is_array($entry) ? self::item($list, $entry) : null;
+                if ($item === null) {
+                    continue;
+                }
+                $updatedAt = $item->fields['updatedAt'][0] ?? '';
+                if ($since !== null && $updatedAt < $since) {
+                    return new IncomingItems($items);
+                }
+                $items[] = $item;
+            }
+            $paging = is_array($answer['paging'] ?? null) ? $answer['paging'] : [];
+            $next = $paging['next'] ?? null;
+            $url = is_string($next) && str_starts_with($next, self::API . '/') ? $next : null;
+        }
+
+        return new IncomingItems($items);
+    }
+
+    /** @return array<array-key, mixed>|FetchProblem */
+    private function get(string $url, string $clientId, MyAnimeListList $list): array|FetchProblem
+    {
+        try {
+            $response = $this->http->request('GET', $url, [
+                'headers' => ['X-MAL-CLIENT-ID' => $clientId, 'Accept' => 'application/json'],
+                'timeout' => 30,
+            ]);
+            $status = $response->getStatusCode();
+            $body = $response->getContent(false);
+        } catch (ExceptionInterface) {
+            return new FetchProblem(
+                "MyAnimeList did not answer for the $list->value list",
+                'Nothing, if it passes: the next fetch tries again.',
+            );
+        }
+        if ($status === 401 || $status === 403) {
+            return self::refused(
+                "MyAnimeList answered HTTP $status for the $list->value list"
+                . ' (a private list, or the client id refused)',
+            );
+        }
+        if ($status === 404) {
+            return self::refused('MyAnimeList knows no such user');
+        }
+        if ($status !== 200) {
+            return new FetchProblem(
+                "MyAnimeList answered HTTP $status for the $list->value list",
+                'Nothing, if it passes: the next fetch tries again.',
+            );
+        }
+        try {
+            $answer = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return new FetchProblem(
+                "MyAnimeList answered no JSON for the $list->value list",
+                'If it keeps failing, MyAnimeList changed its API: the myanimelist adapter needs a look.',
+            );
+        }
+
+        return is_array($answer) ? $answer : [];
+    }
+
+    /**
+     * An entry as an item: its source id the entry and its version, its fields the entry now.
+     *
+     * @param array<array-key, mixed> $entry
+     */
+    private static function item(MyAnimeListList $list, array $entry): ?IncomingItem
+    {
+        $node = is_array($entry['node'] ?? null) ? $entry['node'] : [];
+        $status = is_array($entry['list_status'] ?? null) ? $entry['list_status'] : [];
+        $id = $node['id'] ?? null;
+        $updatedAt = self::time($status['updated_at'] ?? null);
+        if (!is_int($id) || $updatedAt === null) {
+            return null;
+        }
+        $titles = is_array($node['alternative_titles'] ?? null) ? $node['alternative_titles'] : [];
+        $anime = $list === MyAnimeListList::Anime;
+        $title = is_string($node['title'] ?? null) ? $node['title'] : '';
+        $fields = [
+            'kind' => $list->value,
+            'malId' => (string) $id,
+            'title' => $title,
+            'englishTitle' => is_string($titles['en'] ?? null) ? $titles['en'] : '',
+            'mediaType' => is_string($node['media_type'] ?? null) ? $node['media_type'] : '',
+            'status' => is_string($status['status'] ?? null) ? $status['status'] : '',
+            'score' => self::number($status['score'] ?? null),
+            'progress' => self::number($status[$anime ? 'num_episodes_watched' : 'num_chapters_read'] ?? null),
+            'total' => self::number($node[$anime ? 'num_episodes' : 'num_chapters'] ?? null),
+            'startDate' => is_string($status['start_date'] ?? null) ? $status['start_date'] : '',
+            'finishDate' => is_string($status['finish_date'] ?? null) ? $status['finish_date'] : '',
+            'timesAgain' => self::number($status[$anime ? 'num_times_rewatched' : 'num_times_reread'] ?? null),
+            'updatedAt' => $updatedAt,
+        ];
+
+        return new IncomingItem(
+            "$list->value:$id@$updatedAt",
+            $title,
+            "https://myanimelist.net/$list->value/$id",
+            new DateTimeImmutable($updatedAt),
+            array_map(
+                static fn (string $value): array => [$value],
+                array_filter($fields, static fn (string $value): bool => $value !== ''),
+            ),
+        );
+    }
+
+    /** The time as MyAnimeList gives it, made UTC with seconds (`2026-12-16T10:00:00+00:00`), or null. */
+    private static function time(mixed $value): ?string
+    {
+        try {
+            return is_string($value)
+                ? new DateTimeImmutable($value)->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+                : null;
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    private static function number(mixed $value): string
+    {
+        return is_int($value) ? (string) $value : '';
+    }
+
+    private static function refused(string $why): FetchProblem
+    {
+        return new FetchProblem(
+            "MyAnimeList refused: $why",
+            'Check the MyAnimeList connection (client id, username) on the Connections screen, and that your'
+            . ' anime and manga lists are public on MyAnimeList.',
+            true,
+        );
+    }
+}

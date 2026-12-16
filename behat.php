@@ -7,6 +7,7 @@ use App\Tests\Application\AskFetchContext;
 use App\Tests\Application\ChangeSourceContext;
 use App\Tests\Application\DeleteFeedContext;
 use App\Tests\Application\FetchImdbContext;
+use App\Tests\Application\FetchMyAnimeListContext;
 use App\Tests\Application\FetchSourceContext;
 use App\Tests\Application\FindDueSourcesContext;
 use App\Tests\Application\SourcesContext;
@@ -33,6 +34,7 @@ return new Config()->withProfile(
             DeleteFeedContext::class,
             FindDueSourcesContext::class,
             FetchImdbContext::class,
+            FetchMyAnimeListContext::class,
             AskFetchContext::class,
         ),
     ),

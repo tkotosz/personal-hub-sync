@@ -67,7 +67,9 @@ final readonly class KeepWhatCame
             return new Fetched($source, [], $read->source->announcing, null, $kept);
         }
         $new = $this->items->keepNew($read->source, $outcome, $now);
-        $source = $read->source->fetched($now);
+        $source = $outcome->state === null
+            ? $read->source->fetched($now)
+            : $read->source->fetched($now)->remembering($outcome->state);
         $this->sources->save($source);
 
         return new Fetched($source, $new, $read->source->announcing);

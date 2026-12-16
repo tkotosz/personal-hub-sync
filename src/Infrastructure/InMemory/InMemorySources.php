@@ -55,32 +55,40 @@ final class InMemorySources implements Sources, ListedSources
     }
 
     /**
-     * The coded source `imdb` as the migration adds it (`migrations/003-exports.sql`): off, daily,
-     * keeping 30 exports. The tests' container adds it, as the database has it.
+     * The coded sources as the migrations add them (`migrations/003-exports.sql`,
+     * `004-myanimelist.sql`): off, daily; `imdb` keeping 30 exports, `myanimelist` 1000 versions.
+     * The tests' container adds them, as the database has them.
      */
-    public function addImdb(DateTimeImmutable $at): Source
+    public function addCoded(DateTimeImmutable $at): void
     {
-        $name = SourceName::from('imdb');
+        $this->addOne('01a28000-0000-7000-8000-000000000001', 'imdb', SourceKind::Imdb, 30, $at);
+        $this->addOne('01a28000-0000-7000-8000-000000000002', 'myanimelist', SourceKind::MyAnimeList, 1000, $at);
+    }
+
+    /** @param non-empty-string $id */
+    private function addOne(string $id, string $name, SourceKind $kind, int $keep, DateTimeImmutable $at): void
+    {
+        $sourceName = SourceName::from($name);
         $interval = FetchInterval::from(86400);
-        $keep = KeepCount::from(30);
-        if (!$name instanceof SourceName || !$interval instanceof FetchInterval || !$keep instanceof KeepCount) {
-            throw new LogicException('The imdb source has no valid settings');
+        $keepCount = KeepCount::from($keep);
+        if (
+            !$sourceName instanceof SourceName || !$interval instanceof FetchInterval
+            || !$keepCount instanceof KeepCount
+        ) {
+            throw new LogicException("The $name source has no valid settings");
         }
-        $source = new Source(
-            '01a28000-0000-7000-8000-000000000001',
-            $name,
-            SourceKind::Imdb,
+        $this->sources[$id] = new Source(
+            $id,
+            $sourceName,
+            $kind,
             false,
             $interval,
-            $keep,
+            $keepCount,
             null,
             ItemLink::Link,
             false,
             $at,
         );
-        $this->sources[$source->id] = $source;
-
-        return $source;
     }
 
     public function find(string $id): ?Source

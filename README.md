@@ -26,6 +26,16 @@ A source is read by an adapter of its kind. Two kinds so far:
   the hub's files, recorded (the last `keep`) and announced as `sync.export.received`. Rules take
   it to media. How IMDb's website API answers: `plans/imdb-spike-findings.md` in the project.
 
+- **MyAnimeList** (`myanimelist`, coded, off until switched on): the owner's public anime and
+  manga lists through MyAnimeList's API v2 with the owner's app's client id (`X-MAL-CLIENT-ID`; the
+  MyAnimeList connection: client id and username). Each fetch (daily) reads both lists sorted by
+  their last change, newest first, until an entry changed before the newest change the last fetch
+  saw. Each changed entry is an item whose source id is the entry and its version
+  (`anime:52991@2026-12-16T09:00:00+00:00`), so a change is announced and an unchanged entry is
+  not; its fields are the entry now (`kind`, `malId`, `title`, `englishTitle`, `mediaType`,
+  `status`, `score`, `progress`, `total`, `startDate`, `finishDate`, `timesAgain`, `updatedAt`).
+  A rule applies each to media.
+
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
 days; 30 minutes by default), and keeps its newest `keep` items (1 to 1000; 200 by default) and
