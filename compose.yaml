@@ -88,6 +88,22 @@ services:
     volumes: [*traces]
     logging: *logging
 
+  sync-discovery:
+    restart: unless-stopped
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
+    command: vendor/bin/turnout worker:run
+    labels:
+      personal-hub.external: imdb
+    environment:
+      <<: *environment
+      DISCOVERY_WORKER: "1"
+    healthcheck: { disable: true }
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    tmpfs: [/tmp]
+    volumes: [*traces]
+    logging: *logging
+
   # One-off: tests and static analysis against the mounted source (make test / make lint).
   sync-dev:
     build: { context: ., target: dev }

@@ -2,10 +2,10 @@
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
 query SyncSources($first: Int = 50, $after: String)
-@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED, NCORE, MYANIMELIST and STEAM give items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
+@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED, NCORE, IMDBDISCOVERY, MYANIMELIST and STEAM give items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
-      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked
+      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked discoveryStats { movies changes seconds scans }
       status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
     }
     pageInfo { hasNextPage endCursor }
@@ -23,7 +23,7 @@ query SyncItems($source: String, $since: DateTime, $first: Int = 20, $after: Str
 }
 
 query SyncGet($id: ID!)
-@mcpTool(name: "sync_get", description: "One item the hub brought in, by its id (from sync_items or a sync.item.received event), with all its fields. Null when it is not kept (any more).") {
+@mcpTool(name: "sync_get", description: "One item the hub brought in, by IMDb title id (tt plus digits for a discovery, even after pruning) or its id (from sync_items or a sync.item.received event), with all its fields. Null when it is not kept (any more).") {
   syncItem(id: $id) {
     id source sourceItemId title url publishedAt firstSeenAt fields { name values }
   }
@@ -39,7 +39,7 @@ query SyncExports($source: String, $first: Int = 20, $after: String)
 }
 
 mutation SyncFetchNow($id: ID!)
-@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items or exports new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed. An export source (imdb) is not fetched while you wait: `queued` is true and the fetch is made within a minute; read the result later with sync_sources and sync_exports.") {
+@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items or exports new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed. IMDb exports and discovery run in the background: `queued` is true and the fetch is made within a minute; read the result later with sync_sources and sync_items or sync_exports.") {
   fetchSyncSource(id: $id) {
     source { id name status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } } }
     newItems { id title url publishedAt }

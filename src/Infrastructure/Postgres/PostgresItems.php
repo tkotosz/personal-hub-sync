@@ -11,6 +11,7 @@ use App\Domain\IncomingItems;
 use App\Domain\Item;
 use App\Domain\Items;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Infrastructure\ItemReceived;
 use App\Infrastructure\Uuid7;
@@ -125,6 +126,20 @@ final readonly class PostgresItems implements Items, ListedItems
 
     public function item(string $id): ?Item
     {
+        if ($id !== '' && preg_match('/^tt[0-9]+$/D', $id) === 1) {
+            $row = $this->rows(
+                'SELECT detail, revision, ' . Times::column('first_seen_at')
+                . ' FROM discovery_movies WHERE imdb_id = :id AND revision > 0',
+                ['id' => $id],
+            )[0] ?? null;
+            $name = SourceName::from('imdbdiscovery');
+            $at = Times::read($row['first_seen_at'] ?? null);
+            if ($row === null || !$name instanceof SourceName || $at === null) {
+                return null;
+            }
+
+            return self::newItem($name, PostgresDiscovery::movie($row), $id, $at);
+        }
         if (!self::isUuid($id)) {
             return null;
         }
@@ -145,7 +160,10 @@ final readonly class PostgresItems implements Items, ListedItems
      */
     private function purge(Source $source, IncomingItems $incoming): void
     {
-        $listed = array_map(static fn (IncomingItem $item): string => $item->sourceItemId, $incoming->items);
+        $listed = $source->kind === SourceKind::Discovery ? [] : array_map(
+            static fn (IncomingItem $item): string => $item->sourceItemId,
+            $incoming->items,
+        );
         $this->pdo->prepare(
             // a name used once each: PostgreSQL's prepared statements take no name twice
             'DELETE FROM items WHERE source_id = :source AND id NOT IN'

@@ -66,6 +66,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne('01a28000-0000-7000-8000-000000000002', 'myanimelist', SourceKind::MyAnimeList, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 200, $at);
+        $this->addOne('01a28000-0000-7000-8000-000000000005', 'imdbdiscovery', SourceKind::Discovery, 200, $at);
     }
 
     /** @param non-empty-string $id */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
@@ -21,8 +22,10 @@ use App\Infrastructure\Feeds\HttpFeedReader;
 use App\Infrastructure\Feeds\HttpNCore;
 use App\Infrastructure\Files\HttpFiles;
 use App\Infrastructure\Imdb\HttpImdb;
+use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
@@ -114,6 +117,11 @@ return [
     ),
 
     // The passkey is in the request only. No HTTP logger.
+    Discovery::class => static fn (Container $c): Discovery => new PostgresDiscovery(
+        $c->get(PDO::class),
+        new TitleBasics(HttpClient::create()),
+        500000,
+    ),
     NCore::class => static fn (Container $c): NCore => new HttpNCore(
         HttpClient::create(),
         new Connections(

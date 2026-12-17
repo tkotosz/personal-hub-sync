@@ -105,6 +105,21 @@ final readonly class PostgresSources implements Sources, ListedSources
     {
         $status = $source->status;
         try {
+            // HTTP can read the previous status while the worker holds its row lock.
+            // Never write that old baseline flag or state back after waiting for the lock.
+            if ($source->kind === SourceKind::Discovery && !$this->pdo->inTransaction()) {
+                $this->pdo->prepare(
+                    'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?,'
+                    . ' fetch_asked = fetch_asked OR ? WHERE id = ?',
+                )->execute([
+                    $source->enabled ? 'true' : 'false',
+                    $source->interval->seconds(),
+                    $source->keep->count(),
+                    $source->fetchAsked ? 'true' : 'false',
+                    $source->id,
+                ]);
+                return;
+            }
             $this->pdo->prepare(
                 'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?, feed_url = ?, feed_item_link = ?,'
                 . ' announcing = ?, state = CAST(? AS jsonb), fetch_asked = ?,'
