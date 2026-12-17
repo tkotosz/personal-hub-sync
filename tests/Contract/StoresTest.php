@@ -566,11 +566,13 @@ final class StoresTest extends TestCase
         $provider = new class {
             public string $mode = 'normal';
             public int $requests = 0;
+            public int $credentialAsks = 0;
         };
         /** @param array<string,mixed> $options */
         $answer = static function (string $method, string $url, array $options) use ($provider): MockResponse {
             $mode = $provider->mode;
             if (str_contains($url, '/connections/tmdb/credential')) {
+                ++$provider->credentialAsks;
                 return new MockResponse(json_encode(['kind' => 'fields', 'fields' => ['token' => 'fixture-only']]));
             }
             ++$provider->requests;
@@ -596,7 +598,8 @@ final class StoresTest extends TestCase
                 }
                 $count = $mode === 'cancel' ? 0 : ($hu ? 2 : 1);
                 return new MockResponse(json_encode([
-                    'page' => $page, 'total_pages' => $count, 'total_results' => $count,
+                    'page' => $page, 'total_pages' => $count,
+                    'total_results' => $count + ($mode === 'short' && !$hu ? 1 : 0),
                     'results' => $count === 0 ? [] : [['id' => $page]],
                 ]));
             }
@@ -633,6 +636,10 @@ final class StoresTest extends TestCase
         self::assertSame([], self::outbox($pdo));
         self::assertNull(new PostgresItems($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'))->item('tt99'));
 
+        $provider->mode = 'short';
+        self::assertNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertSame('2027-01-02', $tmdb->calendar('US')->films[0]['day']);
+
         $provider->mode = 'partial';
         self::assertNotNull(self::refreshCalendar($pdo, $tmdb));
         self::assertSame($hu, $tmdb->calendar('HU')->films);
@@ -641,7 +648,12 @@ final class StoresTest extends TestCase
         self::assertFalse($tmdb->calendar('US')->stale);
         foreach (['denied', 'timeout', 'limit'] as $mode) {
             $provider->mode = $mode;
+            $asks = $provider->credentialAsks;
             $failure = self::refreshCalendar($pdo, $tmdb);
+            if ($mode === 'timeout') {
+                // the token refused just before is asked for again, not kept for 5 minutes
+                self::assertSame($asks + 1, $provider->credentialAsks);
+            }
             self::assertNotNull($failure);
             self::assertStringNotContainsString('fixture-only', $failure->message . $failure->whatToDo);
             self::assertSame($hu, $tmdb->calendar('HU')->films);

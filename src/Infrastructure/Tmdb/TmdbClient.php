@@ -109,6 +109,8 @@ final class TmdbClient
         ]);
         $status = $response->getStatusCode();
         if ($status === 401 || $status === 403) {
+            // Ask connections again next time: the owner may have replaced the token since.
+            $this->connections->forget('tmdb');
             $this->stop = self::credentials();
         } elseif ($status === 429 || isset($response->getHeaders(false)['retry-after'])) {
             $delay = $response->getHeaders(false)['retry-after'][0] ?? '60';
@@ -160,7 +162,9 @@ final class TmdbClient
                 $ids[$id] = $id;
             }
             if ($page >= $pages) {
-                if (count($ids) !== $total) {
+                // total_results may count a film TMDB does not send (77 for 76 films in the US on
+                // 2026-12-17): every page read is what makes the calendar complete.
+                if (count($ids) > $total) {
                     throw new RuntimeException();
                 }
                 return array_values($ids);
