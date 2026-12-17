@@ -33,6 +33,7 @@ use App\Domain\ItemNotFound;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
 use DateTimeImmutable;
@@ -262,7 +263,10 @@ final class AdminSubgraph
         if ($shown instanceof BrokenPipe) {
             throw new RuntimeException('The source could not be read', 0, $shown->exception);
         }
-        if ($shown instanceof ListedSource && $shown->source->kind->givesExports()) {
+        if (
+            $shown instanceof ListedSource
+            && ($shown->source->kind->givesExports() || $shown->source->kind === SourceKind::Discovery)
+        ) {
             $asked = $this->pipelines->run(AskFetch::class, new ById($id));
             if ($asked instanceof BrokenPipe) {
                 throw new RuntimeException('The fetch could not be asked for', 0, $asked->exception);
@@ -421,6 +425,8 @@ final class AdminSubgraph
             'connection' => $source->kind->connection(),
             'givesExports' => $source->kind->givesExports(),
             'fetchAsked' => $source->fetchAsked,
+            'discoveryStats' => $source->kind === SourceKind::Discovery && $source->announcing
+                ? $source->state : null,
         ];
     }
 

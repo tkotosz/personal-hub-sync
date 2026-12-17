@@ -7,14 +7,17 @@ namespace App\Tests;
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
 use App\Domain\Imdb;
+use App\Domain\IncomingItems;
 use App\Domain\Items;
 use App\Domain\MyAnimeList;
 use App\Domain\NCore;
 use App\Domain\Notices;
+use App\Domain\Source;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Infrastructure\InMemory\InMemoryExports;
@@ -94,6 +97,12 @@ final class TestContainer
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,
+            Discovery::class => new class implements Discovery {
+                public function scan(Source $source): IncomingItems
+                {
+                    return new IncomingItems([]);
+                }
+            },
             NCore::class => $ncore,
             Notices::class => $notices,
             TestClock::class => $clock,

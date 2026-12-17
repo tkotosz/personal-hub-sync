@@ -10,8 +10,10 @@ use App\Application\FindDueSources\Data\DueQuery;
 use App\Application\FindDueSources\FindDueSources;
 use App\Application\Shared\ById;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\SourceNotFound;
 use DateTimeImmutable;
+use PDO;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Turnout\Pipeline\BrokenPipe;
@@ -39,7 +41,7 @@ final readonly class Fetches
      * @param ?DateTimeImmutable $lastRun when the fetches were last looked at
      * @return DateTimeImmutable when they were last looked at, after this call
      */
-    public function due(?DateTimeImmutable $lastRun): DateTimeImmutable
+    public function due(?DateTimeImmutable $lastRun, ?PDO $discovery = null): DateTimeImmutable
     {
         $now = $this->clock->now();
         if ($lastRun !== null && $now->getTimestamp() - $lastRun->getTimestamp() < self::EVERY) {
@@ -55,10 +57,44 @@ final readonly class Fetches
             return $now;
         }
         foreach ($due->sources as $source) {
+            if ($source->kind === SourceKind::Discovery) {
+                if ($discovery !== null) {
+                    $this->scan($source, $discovery);
+                }
+                continue;
+            }
+            if ($discovery !== null) {
+                continue;
+            }
             $this->log($source, $this->pipelines->run(FetchSource::class, new ById($source->id)));
         }
 
         return $now;
+    }
+
+    private function scan(Source $source, PDO $pdo): void
+    {
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare(
+                'SELECT 1 FROM sources WHERE id = ? AND (fetch_asked OR (enabled AND'
+                . ' (last_fetch_at IS NULL OR last_fetch_at + fetch_every_seconds * interval \'1 second\' <= now())))'
+                . ' FOR UPDATE SKIP LOCKED',
+            );
+            $lock->execute([$source->id]);
+            if ($lock->fetchColumn() === false) {
+                return;
+            }
+            $result = $this->pipelines->run(FetchSource::class, new ById($source->id));
+            $this->log($source, $result);
+            if ($result instanceof Fetched) {
+                $pdo->commit();
+            }
+        } finally {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+        }
     }
 
     private function log(Source $source, Fetched|SourceNotFound|BrokenPipe $result): void

@@ -61,7 +61,7 @@ git archive "$commit" schema mcp-tools | ssh_ "/opt/personal-hub/bin/schema-chec
 git show "$commit:compose.yaml" | ssh_ "cat > /opt/services/$name/compose.yaml"
 ssh_ "set -e; cd /opt/services/$name
   sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$commit/' .env
-  docker compose pull -q $name $name-migrate $name-worker
-  docker compose up -d --no-build --wait --remove-orphans $name $name-migrate $name-worker
+  docker compose pull -q $name $name-migrate $name-worker $name-discovery
+  docker compose up -d --no-build --wait --remove-orphans $name $name-migrate $name-worker $name-discovery
   /opt/personal-hub/bin/compose-schema $accept
   docker compose ps --format 'table {{.Service}}\t{{.Status}}'" </dev/null

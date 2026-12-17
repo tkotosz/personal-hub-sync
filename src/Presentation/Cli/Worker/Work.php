@@ -43,7 +43,7 @@ final readonly class Work
         $failed = new FailedRounds();
         $lastRun = null;
         for ($round = 1;; ++$round) {
-            $sent = $this->round($relay);
+            $sent = getenv('DISCOVERY_WORKER') === '1' ? 0 : $this->round($relay);
             if ($sent === null && $failed->oneMore()) {
                 $this->logger->error('Worker rounds failed in a row: stopping, to start again with new connections', [
                     'rounds' => $failed->inARow(),
@@ -97,7 +97,7 @@ final readonly class Work
     {
         $scope = Context::getRoot()->activate();
         try {
-            return $this->fetches->due($lastRun);
+            return $this->fetches->due($lastRun, getenv('DISCOVERY_WORKER') === '1' ? $this->pdo : null);
         } finally {
             $scope->detach();
         }

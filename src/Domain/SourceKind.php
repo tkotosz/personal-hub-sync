@@ -16,6 +16,7 @@ enum SourceKind: string
     case MyAnimeList = 'myanimelist';
     case Steam = 'steam';
     case NCore = 'ncore';
+    case Discovery = 'imdbdiscovery';
 
     /** Whether its fetches give exports (files) rather than items. */
     public function givesExports(): bool
@@ -27,7 +28,7 @@ enum SourceKind: string
     public function connection(): ?string
     {
         return match ($this) {
-            self::Feed => null,
+            self::Feed, self::Discovery => null,
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',
             self::Steam => 'steam',

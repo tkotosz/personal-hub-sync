@@ -166,3 +166,37 @@ and `src/Presentation/Cli/` (`db:migrate`, `worker:run` with the schedule in `Fe
 reader in `src/Infrastructure/Feeds/`. The five kinds of tests: `features/` (Behat), `tests/Unit/`, `tests/Ports/`,
 `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`; the layers and the conventions
 in `tests/Architecture/`.
+
+## IMDb Discovery
+
+Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+
+For individual personal, non-commercial use only. Keep the data private. See the
+[dataset documentation](https://data.imdb.com/non-commercial-datasets/) and
+[conditions](https://help.imdb.com/article/imdb/general-information/can-i-use-imdb-data-in-my-software/G5JTRESSHJBBHTGX).
+The daily subset has no date added. A discovery means first seen by this Hub, possibly an older film.
+
+In Sources switch on IMDb Discovery (off by default, daily). It needs no account. The separate
+sync-discovery worker queues no events on its first successful scan. It streams title.basics.tsv.gz
+into a transaction-local PostgreSQL table, compares non-adult movies by IMDb ID, then commits the
+index, status, recent items and outbox together. Normal feeds and outbox delivery stay on sync-worker.
+Fetch now also queues a scan when off. Pausing keeps the index. The ratings and watchlist source
+is independent.
+
+The first appearance after baseline and subsequent changes of year or genre produce
+sync.item.received. Title corrections update the durable detail silently. Example event data
+(abbreviated, fictional movie)
+
+    {"source":"imdbdiscovery","sourceItemId":"tt9000001:2","title":"Paper Kites",
+     "url":"https://www.imdb.com/title/tt9000001/",
+     "fields":{"imdbId":["tt9000001"],"originalTitle":["Paper Kites"],"year":["2026"],
+               "genres":["Drama","Sci-Fi"],"displayTitle":["Paper Kites (2026)"],
+               "genreText":["Drama, Sci-Fi"],"firstSeen":["2026-12-17 10:00:00+00"]}}
+
+Use sync_get with the IMDb ID for current details after recent items expire. The Sources page and
+sync_sources show the last successful counts and duration. At least 500,000 eligible movies and
+90% of the previous count are required. Over 2,000 announcements stops the entire comparison.
+Inspect the source problem, compare the daily file's header and counts with the last successful
+scan, and check worker logs and database space before retrying Fetch now. For a genuine backlog
+above the cap, review the delta privately and adjust the guard deliberately before retrying.
+Never clear the index to recover. Budget space for staging, temporary joins and WAL as well as the index.

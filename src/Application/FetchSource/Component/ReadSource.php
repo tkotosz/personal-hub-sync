@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\FetchSource\Component;
 
 use App\Application\FetchSource\Data\Read;
+use App\Domain\Discovery;
 use App\Domain\FeedReader;
 use App\Domain\NCore;
 use App\Domain\Source;
@@ -24,6 +25,7 @@ final readonly class ReadSource
         private ReadMyAnimeList $myAnimeList,
         private Steam $steam,
         private NCore $ncore,
+        private Discovery $discovery,
     ) {
     }
 
@@ -38,6 +40,7 @@ final readonly class ReadSource
             SourceKind::Imdb => ($this->imdb)($source),
             SourceKind::MyAnimeList => ($this->myAnimeList)($source),
             SourceKind::Steam => $this->steam->ownedGames(),
+            SourceKind::Discovery => $this->discovery->scan($source),
             SourceKind::NCore => $this->ncore->latest(),
         });
     }

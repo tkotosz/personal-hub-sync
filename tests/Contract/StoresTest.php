@@ -9,6 +9,7 @@ use App\Application\ListSources\ReadModel\ListedSources;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\FetchProblem;
 use App\Domain\IncomingExport;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
@@ -22,10 +23,12 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
@@ -36,10 +39,13 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Safe\DateTimeImmutable;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 use Tkotosz\CloudEventsOutbox\Pdo\PdoOutbox;
 use Turnout\Database\Migrations;
 
+use function Safe\gzencode;
 use function Safe\json_decode;
 
 /**
@@ -53,6 +59,7 @@ final class StoresTest extends TestCase
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
     private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
     private const string STEAM = '01a28000-0000-7000-8000-000000000003';
+    private const string DISCOVERY = '01a28000-0000-7000-8000-000000000005';
     private const string NCORE = '01a28000-0000-7000-8000-000000000004';
 
     private static ?PDO $pdo = null;
@@ -120,7 +127,7 @@ final class StoresTest extends TestCase
             $sources->find($telex->id)?->state,
         );
         self::assertSame(
-            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE],
+            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -153,11 +160,11 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(6, $page->totalCount);
+        self::assertSame(7, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
         self::assertSame(
-            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE],
+            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);
@@ -460,6 +467,88 @@ final class StoresTest extends TestCase
         $pdo = self::$pdo ?? throw new LogicException('no PostgreSQL');
 
         return new PostgresExports($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+    }
+
+    public function testAnAbnormalDeltaDoesNotPoisonTheNextComparison(): void
+    {
+        $pdo = self::postgres();
+        $source = new PostgresSources($pdo)->named(self::sourceName('imdbdiscovery'));
+        self::assertNotNull($source);
+        $header = "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear"
+            . "\tendYear\truntimeMinutes\tgenres\n";
+        $row = static fn (int $id): string => "tt$id\tmovie\tMoon\tMoon\t0\t2026\t\\N\t90\tSci-Fi\n";
+        $base = implode('', array_map($row, range(1, 10)));
+        $flood = implode('', array_map($row, range(11, 2011)));
+        $valid = gzencode($header . $base);
+        $corrupt = substr_replace($valid, ~$valid[-8], -8, 1);
+        $http = new MockHttpClient(array_map(static fn (string $body) => new MockResponse($body), [
+            $valid, $corrupt, gzencode($header), gzencode($header . str_replace('tt1', 'bad', $base)),
+            gzencode($header . $base . $flood), gzencode($header . substr($base, strlen($row(1))) . $row(11)),
+            gzencode($header . $base . $row(11)),
+        ]));
+        $scanner = new PostgresDiscovery($pdo, new TitleBasics($http), 1);
+        foreach ([0, null, null, null, null, 1, 0] as $expected) {
+            $pdo->beginTransaction();
+            $result = $scanner->scan($source);
+            if ($expected === null) {
+                self::assertInstanceOf(FetchProblem::class, $result);
+            } else {
+                self::assertInstanceOf(IncomingItems::class, $result);
+                self::assertCount($expected, $result->items);
+                $source = $source->fetched(new DateTimeImmutable())->remembering($result->state ?? []);
+            }
+            $pdo->commit();
+        }
+    }
+
+    public function testDailyDiscoverySurvivesRollbacksCorrectionsAndPruning(): void
+    {
+        $pdo = self::postgres();
+        $sources = new PostgresSources($pdo);
+        $items = new PostgresItems($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+        $source = $sources->named(self::sourceName('imdbdiscovery'));
+        self::assertNotNull($source);
+        self::assertFalse($source->enabled);
+        $header = "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear"
+            . "\tendYear\truntimeMinutes\tgenres\n";
+        $a = "tt1\tmovie\tOld\tOld\t0\t2001\t\\N\t90\tDrama\n";
+        $b = $a . "tt2\tmovie\tMoon\tLuna\t0\t2027\t\\N\t90\tSci-Fi,Drama\n"
+            . "tt3\tmovie\tLate\t\\N\t0\t\\N\t\\N\t90\t\\N\n"
+            . "tt4\tshort\tShort\tShort\t0\t2027\t\\N\t10\tSci-Fi\n"
+            . "tt5\tmovie\tOther\tOther\t1\t2027\t\\N\t90\tSci-Fi\n";
+        $c = str_replace(["2027", "90\t\\N", '2001'], ['2028', "90\tSci-Fi", '2002'], $b);
+        $http = new MockHttpClient(array_map(static fn (string $body) => new MockResponse($body), [
+            gzencode($header . $a), substr(gzencode($header . $b), 0, -3), gzencode("broken\n"),
+            gzencode($header . $b), gzencode($header . $b), gzencode($header . $c),
+            gzencode($header . str_replace('Moon', 'Moonlight', $c)), gzencode($header . $a),
+        ]));
+        $scanner = new PostgresDiscovery($pdo, new TitleBasics($http), 1);
+        foreach ([0, null, null, 2, 2, 2, 0, null] as $day => $expected) {
+            $pdo->beginTransaction();
+            $result = $scanner->scan($source);
+            if ($expected === null) {
+                self::assertInstanceOf(FetchProblem::class, $result);
+                $pdo->commit();
+                continue;
+            }
+            self::assertInstanceOf(IncomingItems::class, $result);
+            self::assertCount($expected, $result->items);
+            $at = new DateTimeImmutable("2026-01-0" . ($day + 1));
+            $items->keepNew($source, $result, $at);
+            if ($day === 3) {
+                $pdo->rollBack();
+                continue;
+            }
+            $source = $source->fetched($at)->remembering($result->state ?? []);
+            $sources->save($source);
+            $pdo->commit();
+        }
+        self::assertCount(4, self::outbox($pdo));
+        $pdo->exec('DELETE FROM items');
+        self::assertNull($items->item('tt1'));
+        self::assertSame('Moonlight', $items->item('tt2')?->title);
+        self::assertSame('tt2:2', $items->item('tt2')->sourceItemId);
+        self::assertSame(['Sci-Fi'], $items->item('tt3')?->fields['genres']);
     }
 
     private static function postgres(): PDO
