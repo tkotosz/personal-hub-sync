@@ -2,7 +2,7 @@
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
 query SyncSources($first: Int = 50, $after: String)
-@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED gives items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
+@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb account), oldest first: each with its id, name, kind (FEED, NCORE, MYANIMELIST and STEAM give items, IMDB gives exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
       id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked
@@ -60,7 +60,7 @@ mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, 
 }
 
 mutation SyncAddFeed($name: String!, $url: String!, $itemLink: SyncItemLink = LINK, $fetchEverySeconds: Int = 1800, $keep: Int = 200)
-@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed, a torrent site's uploads). `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. `itemLink`: which field of its items is their page: LINK (default), or GUID for a torrent site whose link is the .torrent file (nyaa). Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
+@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed, a torrent site's uploads). For nCore use the built-in ncore source and Connections. Never supply its private feed URL. `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. `itemLink`: which field of its items is their page: LINK (default), or GUID for a torrent site whose link is the .torrent file (nyaa). Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
   addSyncFeed(input: { name: $name, url: $url, itemLink: $itemLink, fetchEverySeconds: $fetchEverySeconds, keep: $keep }) {
     source { id name feedUrl itemLink fetchEverySeconds keep enabled }
     userErrors { path code message }

@@ -11,12 +11,14 @@ use App\Domain\Files;
 use App\Domain\Imdb;
 use App\Domain\Items;
 use App\Domain\MyAnimeList;
+use App\Domain\NCore;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
+use App\Infrastructure\Feeds\HttpNCore;
 use App\Infrastructure\Files\HttpFiles;
 use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
@@ -109,6 +111,17 @@ return [
         static function (int $seconds): void {
             sleep($seconds);
         },
+    ),
+
+    // The passkey is in the request only. No HTTP logger.
+    NCore::class => static fn (Container $c): NCore => new HttpNCore(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
     ),
 
     // the owner's Steam games, with the key and SteamID64 of the steam connection (the key in the

@@ -6,12 +6,16 @@ namespace App\Tests\Application;
 
 use App\Application\FetchSource\FetchSource;
 use App\Application\Shared\ById;
+use App\Domain\IncomingItem;
+use App\Domain\IncomingItems;
 use App\Domain\ItemLink;
 use App\Infrastructure\InMemory\InMemoryFeeds;
+use App\Infrastructure\InMemory\InMemoryNCore;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\Named;
 use App\Tests\Support\TestClock;
 use Behat\Behat\Context\Context;
+use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
 use Turnout\Pipelines;
@@ -24,6 +28,7 @@ final class FetchSourceContext implements Context
         private readonly Pipelines $pipelines,
         private readonly InMemorySources $sources,
         private readonly InMemoryFeeds $feeds,
+        private readonly InMemoryNCore $ncore,
         private readonly TestClock $clock,
         private readonly LastResult $lastResult,
     ) {
@@ -80,5 +85,12 @@ final class FetchSourceContext implements Context
         Assert::notNull($problem);
         Assert::same($problem->message, $message);
         Assert::notEmpty($problem->whatToDo);
+    }
+
+    #[Given('nCore lists :title')]
+    public function ncoreLists(string $title): void
+    {
+        $page = 'https://ncore.pro/torrents.php?action=details&id=' . crc32($title);
+        $this->ncore->answer = new IncomingItems([new IncomingItem($page, $title, $page, null)]);
     }
 }

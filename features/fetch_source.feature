@@ -88,3 +88,12 @@ Feature: Fetch a source
   Scenario: A source not followed is not fetched
     When a source that is not followed is fetched
     Then the source is not found
+
+  Scenario: Only later nCore uploads are announced
+    Given nCore lists "Night.Crossing"
+    When the source "ncore" is fetched
+    Then the items of "ncore" are "Night.Crossing"
+    And nothing is announced
+    Given nCore lists "Paper.Kites"
+    When the source "ncore" is fetched
+    Then "Paper.Kites" are announced

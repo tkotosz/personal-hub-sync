@@ -11,7 +11,7 @@ use Turnout\Pipeline\DomainError;
 final readonly class InvalidFeedUrl implements DomainError
 {
     #[NoThrow]
-    public function __construct(public string $url)
+    public function __construct(public string $url, public bool $needsConnection = false)
     {
     }
 }

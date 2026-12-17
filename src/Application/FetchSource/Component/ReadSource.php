@@ -6,6 +6,7 @@ namespace App\Application\FetchSource\Component;
 
 use App\Application\FetchSource\Data\Read;
 use App\Domain\FeedReader;
+use App\Domain\NCore;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\Steam;
@@ -13,7 +14,7 @@ use RuntimeException;
 
 /**
  * The source read by what reads its kind: a feed by the feed reader, IMDb by `ReadImdb`,
- * MyAnimeList by `ReadMyAnimeList`, Steam by its games list.
+ * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads.
  */
 final readonly class ReadSource
 {
@@ -22,6 +23,7 @@ final readonly class ReadSource
         private ReadImdb $imdb,
         private ReadMyAnimeList $myAnimeList,
         private Steam $steam,
+        private NCore $ncore,
     ) {
     }
 
@@ -36,6 +38,7 @@ final readonly class ReadSource
             SourceKind::Imdb => ($this->imdb)($source),
             SourceKind::MyAnimeList => ($this->myAnimeList)($source),
             SourceKind::Steam => $this->steam->ownedGames(),
+            SourceKind::NCore => $this->ncore->latest(),
         });
     }
 }

@@ -8,7 +8,7 @@ the platform's service contract (personal-hub `docs/architecture.md`, section 7)
 
 ## Sources
 
-A source is read by an adapter of its kind. Two kinds so far:
+A source is read by an adapter of its kind. These adapters are available.
 
 - **Feed:** any RSS 2.0, RSS 1.0 or Atom feed (news sites, blogs, a YouTube channel's feed, a
   torrent site's uploads), added as data (`addSyncFeed`, the `sync_add_feed` tool), no code and no
@@ -42,6 +42,15 @@ A source is read by an adapter of its kind. Two kinds so far:
   game is an item whose source id carries its playtime (`app:570@120`), so a game played since, or
   new, is announced and an unplayed one is not; its fields: `appId`, `name`, `playtimeMinutes`,
   `lastPlayed`. A rule applies each to media.
+
+- **nCore** (`ncore`, coded): in Connections, add the nCore RSS passkey alone and grant it
+  to sync. In Sources, switch on ncore. Every 15 minutes by default it checks the latest
+  uploads and keeps movies and series (`Film` and `Sorozat`, with `category`). The first fetch
+  is quiet. The details page identifies each release. The reader ignores download links
+  because they contain the passkey. Never paste the RSS URL into Add a feed.
+  With Automations available, **Add movie alert** takes a title and optional year or quality.
+  It creates a rule that notifies once and switches itself off. Open the notification to see
+  the matching item and its details link. Manage the rule in Automations.
 
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
