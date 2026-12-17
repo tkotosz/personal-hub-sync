@@ -15,6 +15,7 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Domain\Tmdb;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
 use LogicException;
@@ -67,6 +68,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 200, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000005', 'imdbdiscovery', SourceKind::Discovery, 200, $at);
+        $this->addOne(Tmdb::SOURCE_ID, 'tmdb', SourceKind::Tmdb, 1, $at);
     }
 
     /** @param non-empty-string $id */

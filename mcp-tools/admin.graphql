@@ -39,7 +39,7 @@ query SyncExports($source: String, $first: Int = 20, $after: String)
 }
 
 mutation SyncFetchNow($id: ID!)
-@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items or exports new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed. IMDb exports and discovery run in the background: `queued` is true and the fetch is made within a minute; read the result later with sync_sources and sync_items or sync_exports.") {
+@mcpTool(name: "sync_fetch_now", description: "Fetches a source now (by its id from sync_sources), whether it is on or not, and gives the items or exports new to it, whether they were announced (not on a source's first fetch) and the problem when the fetch failed. TMDB refreshes, IMDb exports and discovery run in the background: `queued` is true and the fetch is made within a minute; read the result later with sync_sources and sync_items or sync_exports. TMDB has no items or exports. See its calendar in Admin.") {
   fetchSyncSource(id: $id) {
     source { id name status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } } }
     newItems { id title url publishedAt }

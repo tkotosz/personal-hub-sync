@@ -41,7 +41,7 @@ final readonly class Fetches
      * @param ?DateTimeImmutable $lastRun when the fetches were last looked at
      * @return DateTimeImmutable when they were last looked at, after this call
      */
-    public function due(?DateTimeImmutable $lastRun, ?PDO $discovery = null): DateTimeImmutable
+    public function due(?DateTimeImmutable $lastRun, ?PDO $discovery = null, ?PDO $tmdb = null): DateTimeImmutable
     {
         $now = $this->clock->now();
         if ($lastRun !== null && $now->getTimestamp() - $lastRun->getTimestamp() < self::EVERY) {
@@ -56,7 +56,18 @@ final readonly class Fetches
 
             return $now;
         }
+        if ($tmdb !== null) {
+            // Expire old snapshots even when the owner switches scheduling off.
+            $tmdb->exec("UPDATE cinema_calendars SET films = '[]' WHERE films <> '[]'"
+                . " AND refreshed_at < now() - interval '31 days'");
+        }
         foreach ($due->sources as $source) {
+            if ($tmdb !== null || $source->kind === SourceKind::Tmdb) {
+                if ($tmdb !== null && $source->kind === SourceKind::Tmdb) {
+                    $this->scan($source, $tmdb);
+                }
+                continue;
+            }
             if ($source->kind === SourceKind::Discovery) {
                 if ($discovery !== null) {
                     $this->scan($source, $discovery);

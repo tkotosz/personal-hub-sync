@@ -113,6 +113,7 @@ final class Layers
                 Selector::classname(stdClass::class),
                 Selector::classname(JsonException::class),
                 // the database, the events it records with a change, the request's correlation id
+                Selector::classname(ClockInterface::class),
                 Selector::classname(PDO::class),
                 Selector::classname(PDOException::class),
                 Selector::inNamespace('Tkotosz\CloudEventsOutbox'),

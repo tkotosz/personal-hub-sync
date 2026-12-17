@@ -14,6 +14,7 @@ use App\Domain\Items;
 use App\Domain\Notices;
 use App\Domain\Problem;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Domain\Sources;
 use Psr\Clock\ClockInterface;
 
@@ -65,6 +66,12 @@ final readonly class KeepWhatCame
             $this->sources->save($source);
 
             return new Fetched($source, [], $read->source->announcing, null, $kept);
+        }
+        if ($read->source->kind === SourceKind::Tmdb) {
+            $source = $read->source->fetched($now);
+            $this->sources->save($source);
+
+            return new Fetched($source, [], false);
         }
         $new = $this->items->keepNew($read->source, $outcome, $now);
         $source = $outcome->state === null

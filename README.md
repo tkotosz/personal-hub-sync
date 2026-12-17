@@ -200,3 +200,25 @@ Inspect the source problem, compare the daily file's header and counts with the 
 scan, and check worker logs and database space before retrying Fetch now. For a genuine backlog
 above the cap, review the delta privately and adjust the guard deliberately before retrying.
 Never clear the index to recover. Budget space for staging, temporary joins and WAL as well as the index.
+
+## TMDB cinema calendar
+
+The coded source `tmdb` starts off. In Connections create a TMDB fields connection with the
+application API Read Access Token, grant it to sync, then use Sources → tmdb → Fetch now
+for a manual refresh or Switch on for daily refreshes. The server sends a Bearer header
+only to api.themoviedb.org. No credential belongs in this repository or the app environment.
+
+The sync-tmdb worker locks the source while fetching, independently of feeds and IMDb Discovery.
+It reads Discover Movie pages for HU and US from Budapest Monday through day 30 inclusive,
+then requests movie details with release_dates and external_ids once per distinct ID. Only
+regional cinema dates count. The earliest regular opening wins over limited dates. The
+worker runs one request at a time, at most 600 per pass, 15 seconds per request and five
+minutes overall. A Retry-After cooldown also applies to manual fetches.
+
+Each complete region replaces its current snapshot, including a confirmed empty list.
+A failed region retains its previous snapshot. Old weeks disappear from reads on Monday,
+and the worker clears film data older than 31 days even with scheduling off. No items,
+exports, catalogue imports or release events are created. The admin query syncReleases
+accepts region, inclusive from and through dates (YYYY-MM-DD), first and after. Results
+sort by day, title and numeric TMDB ID. Compare missingIds with totalCount to check mapping
+coverage. If refreshes fail, check Sources for the problem and each country's freshness.

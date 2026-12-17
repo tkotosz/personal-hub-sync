@@ -7,10 +7,12 @@ namespace App\Application\FetchSource\Component;
 use App\Application\FetchSource\Data\Read;
 use App\Domain\Discovery;
 use App\Domain\FeedReader;
+use App\Domain\IncomingItems;
 use App\Domain\NCore;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\Steam;
+use App\Domain\Tmdb;
 use RuntimeException;
 
 /**
@@ -26,6 +28,7 @@ final readonly class ReadSource
         private Steam $steam,
         private NCore $ncore,
         private Discovery $discovery,
+        private Tmdb $tmdb,
     ) {
     }
 
@@ -40,6 +43,7 @@ final readonly class ReadSource
             SourceKind::Imdb => ($this->imdb)($source),
             SourceKind::MyAnimeList => ($this->myAnimeList)($source),
             SourceKind::Steam => $this->steam->ownedGames(),
+            SourceKind::Tmdb => $this->tmdb->refresh() ?? new IncomingItems([]),
             SourceKind::Discovery => $this->discovery->scan($source),
             SourceKind::NCore => $this->ncore->latest(),
         });

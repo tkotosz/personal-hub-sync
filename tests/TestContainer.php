@@ -7,6 +7,7 @@ namespace App\Tests;
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Calendar;
 use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
@@ -20,6 +21,7 @@ use App\Domain\Notices;
 use App\Domain\Source;
 use App\Domain\Sources;
 use App\Domain\Steam;
+use App\Domain\Tmdb;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -97,6 +99,17 @@ final class TestContainer
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,
+            Tmdb::class => new class implements Tmdb {
+                public function refresh(): null
+                {
+                    return null;
+                }
+
+                public function calendar(string $region): Calendar
+                {
+                    return new Calendar([], null, false, false);
+                }
+            },
             Discovery::class => new class implements Discovery {
                 public function scan(Source $source): IncomingItems
                 {

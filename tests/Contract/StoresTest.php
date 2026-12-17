@@ -33,9 +33,13 @@ use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
+use App\Infrastructure\Tmdb\PostgresTmdb;
+use App\Infrastructure\Tmdb\TmdbClient;
+use App\Tests\Support\TestClock;
 use Closure;
 use LogicException;
 use PDO;
+use PersonalHub\Sdk\Connections\Connections;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Safe\DateTimeImmutable;
@@ -47,6 +51,7 @@ use Turnout\Database\Migrations;
 
 use function Safe\gzencode;
 use function Safe\json_decode;
+use function Safe\json_encode;
 
 /**
  * A contract test: the same cases for the in-memory sources and items the application tests use and
@@ -59,6 +64,7 @@ final class StoresTest extends TestCase
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
     private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
     private const string STEAM = '01a28000-0000-7000-8000-000000000003';
+    private const string TMDB = '01a28000-0000-7000-8000-000000000006';
     private const string DISCOVERY = '01a28000-0000-7000-8000-000000000005';
     private const string NCORE = '01a28000-0000-7000-8000-000000000004';
 
@@ -127,7 +133,7 @@ final class StoresTest extends TestCase
             $sources->find($telex->id)?->state,
         );
         self::assertSame(
-            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY],
+            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -160,11 +166,11 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(7, $page->totalCount);
+        self::assertSame(8, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
         self::assertSame(
-            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY],
+            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);
@@ -549,6 +555,118 @@ final class StoresTest extends TestCase
         self::assertSame('Moonlight', $items->item('tt2')?->title);
         self::assertSame('tt2:2', $items->item('tt2')->sourceItemId);
         self::assertSame(['Sci-Fi'], $items->item('tt3')?->fields['genres']);
+    }
+
+    public function testRegionalCinemaSnapshotsAreIndependentOfDiscovery(): void
+    {
+        $pdo = self::postgres();
+        $pdo->exec("INSERT INTO discovery_movies (imdb_id, fingerprint, revision)"
+            . " VALUES ('tt99', gen_random_uuid(), 0)");
+        $clock = new TestClock();
+        $provider = new class {
+            public string $mode = 'normal';
+            public int $requests = 0;
+        };
+        /** @param array<string,mixed> $options */
+        $answer = static function (string $method, string $url, array $options) use ($provider): MockResponse {
+            $mode = $provider->mode;
+            if (str_contains($url, '/connections/tmdb/credential')) {
+                return new MockResponse(json_encode(['kind' => 'fields', 'fields' => ['token' => 'fixture-only']]));
+            }
+            ++$provider->requests;
+            self::assertStringNotContainsString('fixture-only', $url);
+            self::assertContains('Authorization: Bearer fixture-only', (array) $options['headers']);
+            if ($mode === 'denied') {
+                return new MockResponse('fixture-only', ['http_code' => 401]);
+            }
+            if ($mode === 'limit') {
+                return new MockResponse('', ['http_code' => 429, 'response_headers' => ['Retry-After: 120']]);
+            }
+            if ($mode === 'timeout') {
+                return new MockResponse('', ['error' => 'fixture-only']);
+            }
+            if (str_contains($url, 'discover/movie')) {
+                $hu = str_contains($url, 'region=HU');
+                self::assertStringContainsString('release_date.gte=2026-12-14', $url);
+                self::assertStringContainsString('release_date.lte=2027-01-12', $url);
+                self::assertStringContainsString('with_release_type=3%7C2', $url);
+                $page = str_contains($url, 'page=2') ? 2 : 1;
+                if ($mode === 'partial' && $hu && $page === 2) {
+                    return new MockResponse('{}');
+                }
+                $count = $mode === 'cancel' ? 0 : ($hu ? 2 : 1);
+                return new MockResponse(json_encode([
+                    'page' => $page, 'total_pages' => $count, 'total_results' => $count,
+                    'results' => $count === 0 ? [] : [['id' => $page]],
+                ]));
+            }
+            self::assertStringContainsString('append_to_response=release_dates%2Cexternal_ids', $url);
+            $id = str_contains($url, '/movie/1?') ? 1 : 2;
+            $regular = $mode === 'move' ? '2027-01-03' : '2026-12-18';
+            return new MockResponse(json_encode([
+                'id' => $id, 'title' => 'Moon', 'original_title' => 'Moon', 'release_date' => '2025-01-01',
+                'genres' => [['name' => 'Drama']],
+                'external_ids' => ['imdb_id' => $id === 1 ? 'tt99' : ($mode === 'move' ? 'tt88' : null)],
+                'release_dates' => ['results' => [
+                    ['iso_3166_1' => 'HU', 'release_dates' => [
+                        ['type' => 1, 'release_date' => '2026-12-15'],
+                        ['type' => 2, 'release_date' => '2026-12-16'],
+                        ['type' => $id === 1 ? 3 : 4, 'release_date' => $regular . 'T23:30:00Z'],
+                    ]],
+                    ['iso_3166_1' => 'US', 'release_dates' => [
+                        ['type' => $mode === 'partial' ? 1 : 3, 'release_date' => '2027-01-02'],
+                    ]],
+                ]],
+            ]));
+        };
+        $http = new MockHttpClient($answer);
+        $client = new TmdbClient($http, new Connections($http, 'service-token', $clock, 'http://connections:8080'));
+        $tmdb = new PostgresTmdb($pdo, $client, $clock);
+        self::assertNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertSame(5, $provider->requests);
+        self::assertNull(self::refreshCalendar($pdo, $tmdb));
+        $hu = $tmdb->calendar('HU')->films;
+        self::assertSame(['2026-12-16', '2026-12-18'], array_column($hu, 'day'));
+        self::assertSame([true, false], array_column($hu, 'limited'));
+        self::assertSame([null, 'tt99'], array_column($hu, 'imdbId'));
+        self::assertSame('2027-01-02', $tmdb->calendar('US')->films[0]['day']);
+        self::assertSame([], self::outbox($pdo));
+        self::assertNull(new PostgresItems($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'))->item('tt99'));
+
+        $provider->mode = 'partial';
+        self::assertNotNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertSame($hu, $tmdb->calendar('HU')->films);
+        self::assertTrue($tmdb->calendar('HU')->stale);
+        self::assertSame([], $tmdb->calendar('US')->films);
+        self::assertFalse($tmdb->calendar('US')->stale);
+        foreach (['denied', 'timeout', 'limit'] as $mode) {
+            $provider->mode = $mode;
+            $failure = self::refreshCalendar($pdo, $tmdb);
+            self::assertNotNull($failure);
+            self::assertStringNotContainsString('fixture-only', $failure->message . $failure->whatToDo);
+            self::assertSame($hu, $tmdb->calendar('HU')->films);
+        }
+        $before = $provider->requests;
+        self::assertNotNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertSame($before, $provider->requests);
+        $pdo->exec('UPDATE cinema_calendars SET retry_at = null');
+        $provider->mode = 'move';
+        self::assertNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertFalse($tmdb->calendar('HU')->stale);
+        self::assertSame(['tt88', 'tt99'], array_column($tmdb->calendar('HU')->films, 'imdbId'));
+        self::assertSame('2027-01-03', $tmdb->calendar('HU')->films[1]['day']);
+        $provider->mode = 'cancel';
+        self::assertNull(self::refreshCalendar($pdo, $tmdb));
+        self::assertSame([], $tmdb->calendar('HU')->films);
+    }
+
+    /** @phpstan-impure */
+    private static function refreshCalendar(PDO $pdo, PostgresTmdb $tmdb): ?FetchProblem
+    {
+        $pdo->beginTransaction();
+        $error = $tmdb->refresh();
+        $pdo->commit();
+        return $error;
     }
 
     private static function postgres(): PDO

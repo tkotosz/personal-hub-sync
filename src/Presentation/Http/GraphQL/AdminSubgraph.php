@@ -16,6 +16,8 @@ use App\Application\ListExports\Data\ExportsQuery;
 use App\Application\ListExports\ListExports;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
+use App\Application\ListReleases\ListReleases;
+use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
@@ -36,6 +38,7 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
+use App\Domain\Tmdb;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
@@ -47,7 +50,9 @@ use Tkotosz\GraphQLFederation\Subgraph;
 use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipelines;
 
+use function Safe\base64_decode;
 use function Safe\file_get_contents;
+use function Safe\preg_match;
 
 /**
  * The admin GraphQL subgraph (`schema/admin.graphql`, a Federation v2 subgraph): each field that
@@ -67,6 +72,7 @@ final class AdminSubgraph
         return $this->subgraph ??= new Subgraph(
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
+                'Query.syncReleases' => fn (mixed $root, array $args): array => $this->releases($args),
                 'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
                 'Query.syncItems' => fn (mixed $root, array $args): array => $this->items($args),
@@ -80,6 +86,53 @@ final class AdminSubgraph
                 'Mutation.fetchSyncSource' => fn (mixed $root, array $args): array => $this->fetch(self::id($args)),
             ],
         );
+    }
+
+    /**
+     * @param array<string,mixed> $args
+     * @return array<string,mixed>
+     */
+    private function releases(array $args): array
+    {
+        $calendar = $this->pipelines->run(ListReleases::class, new Region(self::string($args, 'region')));
+        if ($calendar instanceof BrokenPipe) {
+            throw new RuntimeException('Calendar unavailable', 0, $calendar->exception);
+        }
+        $from = self::string($args, 'from');
+        $through = self::string($args, 'through');
+        foreach ([$from, $through] as $date) {
+            if (
+                $date !== '' && (strlen($date) !== 10
+                || preg_match('/^\d{4}-\d\d-\d\d$/', $date) !== 1
+                || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8), (int) substr($date, 0, 4)))
+            ) {
+                throw new UserError('Expected a calendar date (YYYY-MM-DD).');
+            }
+        }
+        $films = array_values(array_filter($calendar->films, static fn (array $film): bool =>
+            $film['day'] >= $from && ($through === '' || $film['day'] <= $through)));
+        $cursor = self::string($args, 'after');
+        try {
+            $offset = $cursor === '' ? 0 : (int) base64_decode($cursor, true);
+        } catch (Exception) {
+            throw new UserError('Invalid calendar cursor.');
+        }
+        $nodes = array_slice($films, max(0, $offset), self::first($args));
+        $end = max(0, $offset) + count($nodes);
+
+        return [
+            'nodes' => $nodes,
+            'source' => $this->source(Tmdb::SOURCE_ID),
+            'totalCount' => count($films),
+            'missingIds' => count(array_filter($films, static fn (array $film): bool => $film['imdbId'] === null)),
+            'refreshedAt' => self::time($calendar->refreshedAt),
+            'failed' => $calendar->failed,
+            'stale' => $calendar->stale,
+            'pageInfo' => [
+                'hasNextPage' => $end < count($films),
+                'endCursor' => $nodes === [] ? null : base64_encode((string) $end),
+            ],
+        ];
     }
 
     /**
@@ -265,7 +318,11 @@ final class AdminSubgraph
         }
         if (
             $shown instanceof ListedSource
-            && ($shown->source->kind->givesExports() || $shown->source->kind === SourceKind::Discovery)
+            && ($shown->source->kind->givesExports() || in_array(
+                $shown->source->kind,
+                [SourceKind::Discovery, SourceKind::Tmdb],
+                true,
+            ))
         ) {
             $asked = $this->pipelines->run(AskFetch::class, new ById($id));
             if ($asked instanceof BrokenPipe) {
