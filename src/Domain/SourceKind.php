@@ -16,6 +16,7 @@ enum SourceKind: string
     case MyAnimeList = 'myanimelist';
     case Steam = 'steam';
     case NCore = 'ncore';
+    case Tmdb = 'tmdb';
     case Discovery = 'imdbdiscovery';
 
     /** Whether its fetches give exports (files) rather than items. */
@@ -31,6 +32,7 @@ enum SourceKind: string
             self::Feed, self::Discovery => null,
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',
+            self::Tmdb => 'tmdb',
             self::Steam => 'steam',
             self::NCore => 'ncore',
         };

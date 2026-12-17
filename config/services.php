@@ -16,6 +16,7 @@ use App\Domain\NCore;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
+use App\Domain\Tmdb;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
@@ -31,6 +32,8 @@ use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
 use App\Infrastructure\Steam\HttpSteam;
+use App\Infrastructure\Tmdb\PostgresTmdb;
+use App\Infrastructure\Tmdb\TmdbClient;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
@@ -117,6 +120,16 @@ return [
     ),
 
     // The passkey is in the request only. No HTTP logger.
+    Tmdb::class => static fn (Container $c): Tmdb => new PostgresTmdb(
+        $c->get(PDO::class),
+        new TmdbClient(HttpClient::create(), new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        )),
+        $c->get(ClockInterface::class),
+    ),
     Discovery::class => static fn (Container $c): Discovery => new PostgresDiscovery(
         $c->get(PDO::class),
         new TitleBasics(HttpClient::create()),

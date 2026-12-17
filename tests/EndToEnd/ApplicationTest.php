@@ -36,6 +36,28 @@ final class ApplicationTest extends TestCase
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
 
+    public function testTmdbStartsOffAndFetchNowQueuesItWithoutAnnouncing(): void
+    {
+        $kernel = TestContainer::kernel();
+        $calendar = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => '{ syncReleases(region: HU, first: 5) { source { id enabled connection kind }'
+                . ' totalCount refreshedAt failed } }',
+        ])));
+        $id = self::at($calendar, 'data', 'syncReleases', 'source', 'id');
+        self::assertIsString($id);
+        self::assertSame(['data' => ['syncReleases' => [
+            'source' => ['id' => $id, 'enabled' => false, 'connection' => 'tmdb', 'kind' => 'TMDB'],
+            'totalCount' => 0, 'refreshedAt' => null, 'failed' => false,
+        ]]], $calendar);
+        $queued = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => 'mutation($id: ID!) { fetchSyncSource(id: $id) { queued announced source { fetchAsked } } }',
+            'variables' => ['id' => $id],
+        ])));
+        self::assertSame(['data' => ['fetchSyncSource' => [
+            'queued' => true, 'announced' => false, 'source' => ['fetchAsked' => true],
+        ]]], $queued);
+    }
+
     public function testAFeedAddedAndFetchedIsReadBack(): void
     {
         $kernel = TestContainer::kernel();

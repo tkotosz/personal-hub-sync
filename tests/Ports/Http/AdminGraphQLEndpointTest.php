@@ -18,6 +18,8 @@ use App\Application\ListExports\ReadModel\ExportPage;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
 use App\Application\ListItems\ReadModel\ItemPage;
+use App\Application\ListReleases\ListReleases;
+use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
@@ -25,6 +27,7 @@ use App\Application\ListSources\ReadModel\SourcePage;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Domain\Calendar;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
@@ -137,6 +140,29 @@ final class AdminGraphQLEndpointTest extends TestCase
             'nodes' => [['name' => 'telex']],
             'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'MDFhMjcxMDctNTZkZi03YjliLWExNzQtMjQwODRjN2U2NTc4'],
             'totalCount' => 3,
+        ]]], Responses::json($answer));
+    }
+
+    public function testCalendarPagesWithinInclusiveRegionalDates(): void
+    {
+        $list = StandIn::giving(new Calendar([
+            ['day' => '2026-12-30', 'imdbId' => null],
+            ['day' => '2026-12-31', 'imdbId' => 'tt1'],
+            ['day' => '2027-01-01', 'imdbId' => null],
+            ['day' => '2027-01-02', 'imdbId' => 'tt2'],
+        ], new DateTimeImmutable(), false, false));
+        $answer = self::send(self::query(
+            '{ syncReleases(region: US, from: "2026-12-31", through: "2027-01-01", first: 1, after: "MQ==")'
+            . ' { nodes { day } totalCount missingIds pageInfo { hasNextPage endCursor } } }',
+        ), [
+            ListReleases::class => $list,
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 0, null)),
+        ]);
+
+        self::assertEquals(new Region('US'), $list->received());
+        self::assertSame(['data' => ['syncReleases' => [
+            'nodes' => [['day' => '2027-01-01']], 'totalCount' => 2, 'missingIds' => 1,
+            'pageInfo' => ['hasNextPage' => false, 'endCursor' => 'Mg=='],
         ]]], Responses::json($answer));
     }
 

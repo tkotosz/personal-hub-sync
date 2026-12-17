@@ -70,7 +70,11 @@ final readonly class Source
     /** The source after a fetch that worked: from now on, new items are announced. */
     public function fetched(DateTimeImmutable $at): self
     {
-        return $this->copy(announcing: true, status: $this->status->succeeded($at), fetchAsked: false);
+        return $this->copy(
+            announcing: $this->kind !== SourceKind::Tmdb,
+            status: $this->status->succeeded($at),
+            fetchAsked: false,
+        );
     }
 
     /** The source after a fetch that failed. */

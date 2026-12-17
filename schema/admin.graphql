@@ -15,6 +15,7 @@ enum SyncSourceKind {
   STEAM
   "Movie and series releases from nCore. Requires the ncore connection."
   NCORE
+  TMDB
   IMDBDISCOVERY
 }
 
@@ -157,7 +158,7 @@ type FetchSyncSourcePayload {
   newExports: [SyncExport!]!
   "Whether they were announced (sync.item.received, sync.export.received): not on the source's first fetch."
   announced: Boolean!
-  "IMDb exports and discovery scans run in the background."
+  "IMDb exports, discovery scans and TMDB refreshes run in the background."
   queued: Boolean!
   "Why the fetch failed; null when it worked."
   problem: SyncProblem
@@ -189,7 +190,32 @@ input UpdateSyncSourceInput {
   itemLink: SyncItemLink
 }
 
+enum SyncRegion { HU US }
+
+type SyncOpening {
+  tmdbId: ID!
+  title: String!
+  originalTitle: String!
+  genres: [String!]!
+  imdbId: String
+  day: String!
+  limited: Boolean!
+}
+
+type SyncOpeningConnection {
+  nodes: [SyncOpening!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  missingIds: Int!
+  refreshedAt: DateTime
+  failed: Boolean!
+  stale: Boolean!
+  source: SyncSource!
+}
+
 type Query {
+  "Regional cinema openings, inclusive YYYY-MM-DD bounds within the current Budapest calendar."
+  syncReleases(region: SyncRegion!, from: String, through: String, first: Int = 20, after: String): SyncOpeningConnection!
   "The sources, oldest first."
   syncSources(first: Int = 20, after: String): SyncSourceConnection!
   syncSource(id: ID!): SyncSource
@@ -207,7 +233,7 @@ type Mutation {
   updateSyncSource(input: UpdateSyncSourceInput!): SyncSourcePayload!
   "Stops following a feed and deletes every item kept from it."
   deleteSyncFeed(id: ID!): SyncSourcePayload!
-  "Fetches a source now, whether it is on or not; IMDb exports and discovery scans are queued."
+  "Fetches a source now, whether it is on or not; IMDb exports, discovery scans and TMDB refreshes are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 
