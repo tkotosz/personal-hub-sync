@@ -53,6 +53,7 @@ final class StoresTest extends TestCase
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
     private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
     private const string STEAM = '01a28000-0000-7000-8000-000000000003';
+    private const string NCORE = '01a28000-0000-7000-8000-000000000004';
 
     private static ?PDO $pdo = null;
 
@@ -119,7 +120,7 @@ final class StoresTest extends TestCase
             $sources->find($telex->id)?->state,
         );
         self::assertSame(
-            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM],
+            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -129,6 +130,13 @@ final class StoresTest extends TestCase
         self::assertSame(86400, $imdb->interval->seconds());
         self::assertSame(30, $imdb->keep->count());
         self::assertNull($imdb->feedUrl);
+        $ncore = $sources->named(self::sourceName('ncore'));
+        self::assertNotNull($ncore);
+        self::assertSame(SourceKind::NCore, $ncore->kind);
+        self::assertFalse($ncore->enabled);
+        self::assertSame(900, $ncore->interval->seconds());
+        self::assertSame(200, $ncore->keep->count());
+        self::assertNull($ncore->feedUrl);
     }
 
     /** @param Closure(): array{Sources&ListedSources, Items&ListedItems} $adapters */
@@ -145,11 +153,11 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(5, $page->totalCount);
+        self::assertSame(6, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
         self::assertSame(
-            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM],
+            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);

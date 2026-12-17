@@ -27,6 +27,11 @@ final readonly class FeedUrl
         if ($parts === false) {
             return new InvalidFeedUrl($url);
         }
+        // nCore's feed URL and every download link carry a credential. Use its coded source.
+        $host = strtolower(rtrim($parts['host'] ?? '', '.'));
+        if ($host === 'ncore.pro' || str_ends_with($host, '.ncore.pro')) {
+            return new InvalidFeedUrl('', needsConnection: true);
+        }
         $scheme = strtolower($parts['scheme'] ?? '');
 
         return $url !== '' && strlen($url) <= self::MAX && in_array($scheme, ['http', 'https'], true)

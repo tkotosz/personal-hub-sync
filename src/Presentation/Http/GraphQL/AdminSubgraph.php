@@ -347,7 +347,9 @@ final class AdminSubgraph
             $error instanceof InvalidFeedUrl => [
                 'path' => ['input', $urlField],
                 'code' => 'INVALID_URL',
-                'message' => "A feed's URL is an http or https URL, at most 2000 characters.",
+                'message' => $error->needsConnection
+                    ? 'Use the built-in nCore source and enter the RSS passkey in Connections.'
+                    : "A feed's URL is an http or https URL, at most 2000 characters.",
             ],
             $error instanceof InvalidFetchInterval => [
                 'path' => ['input', 'fetchEverySeconds'],

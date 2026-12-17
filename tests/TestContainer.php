@@ -13,6 +13,7 @@ use App\Domain\Files;
 use App\Domain\Imdb;
 use App\Domain\Items;
 use App\Domain\MyAnimeList;
+use App\Domain\NCore;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
@@ -22,6 +23,7 @@ use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryMyAnimeList;
+use App\Infrastructure\InMemory\InMemoryNCore;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\InMemory\InMemorySteam;
@@ -68,6 +70,7 @@ final class TestContainer
         $notices = new InMemoryNotices();
         $myAnimeList = new InMemoryMyAnimeList();
         $steam = new InMemorySteam();
+        $ncore = new InMemoryNCore();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -90,6 +93,8 @@ final class TestContainer
             MyAnimeList::class => $myAnimeList,
             InMemorySteam::class => $steam,
             Steam::class => $steam,
+            InMemoryNCore::class => $ncore,
+            NCore::class => $ncore,
             Notices::class => $notices,
             TestClock::class => $clock,
             ClockInterface::class => $clock,

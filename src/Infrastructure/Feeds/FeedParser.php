@@ -194,7 +194,7 @@ final readonly class FeedParser
         return mb_strlen($plain) > $max ? rtrim(mb_substr($plain, 0, $max - 1)) . '…' : $plain;
     }
 
-    private static function time(?string $text): ?DateTimeImmutable
+    public static function time(?string $text): ?DateTimeImmutable
     {
         if ($text === null || trim($text) === '') {
             return null;

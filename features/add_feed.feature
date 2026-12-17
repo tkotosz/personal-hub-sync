@@ -41,3 +41,4 @@ Feature: Add a feed
       | telex | ftp://telex.hu/rss   | 1800    | 200  | the URL is invalid        |
       | telex | https://telex.hu/rss | 299     | 200  | the interval is invalid   |
       | telex | https://telex.hu/rss | 1800    | 0    | the keep count is invalid |
+      | films | https://ncore.pro/rss.php?key=fake | 900 | 200 | the URL is invalid |

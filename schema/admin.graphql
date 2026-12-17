@@ -13,6 +13,8 @@ enum SyncSourceKind {
   MYANIMELIST
   "The owner's Steam games (coded; needs the Steam connection): its fetches give items, one per game played since."
   STEAM
+  "Movie and series releases from nCore. Requires the ncore connection."
+  NCORE
 }
 
 "Which field of a feed's items is their page."

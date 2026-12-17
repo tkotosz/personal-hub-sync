@@ -7,6 +7,7 @@ uses:
   imdb: {}
   myanimelist: {}
   steam: {}
+  ncore: {}
 providers:
   imdb:
     name: IMDb login
@@ -30,3 +31,8 @@ providers:
       - { name: key, label: Steam Web API key, secret: true }
       # the 17-digit SteamID64 of the owner's account
       - { name: steamid, label: SteamID64, secret: false }
+  ncore:
+    name: nCore RSS
+    kind: fields
+    fields:
+      - { name: passkey, label: nCore RSS passkey, secret: true }

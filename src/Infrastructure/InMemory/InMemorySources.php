@@ -57,7 +57,7 @@ final class InMemorySources implements Sources, ListedSources
     /**
      * The coded sources as the migrations add them (`migrations/003-exports.sql`,
      * `004-myanimelist.sql`, `005-steam.sql`): off, daily; `imdb` keeping 30 exports, `myanimelist`
-     * and `steam` 1000 versions.
+     * and `steam` 1000 versions. Added by 006, nCore keeps 200 releases and runs every 15 minutes.
      * The tests' container adds them, as the database has them.
      */
     public function addCoded(DateTimeImmutable $at): void
@@ -65,13 +65,14 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne('01a28000-0000-7000-8000-000000000001', 'imdb', SourceKind::Imdb, 30, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000002', 'myanimelist', SourceKind::MyAnimeList, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
+        $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 200, $at);
     }
 
     /** @param non-empty-string $id */
     private function addOne(string $id, string $name, SourceKind $kind, int $keep, DateTimeImmutable $at): void
     {
         $sourceName = SourceName::from($name);
-        $interval = FetchInterval::from(86400);
+        $interval = FetchInterval::from($kind === SourceKind::NCore ? 900 : 86400);
         $keepCount = KeepCount::from($keep);
         if (
             !$sourceName instanceof SourceName || !$interval instanceof FetchInterval
