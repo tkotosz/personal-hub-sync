@@ -46,7 +46,7 @@ final readonly class PostgresExports implements Exports, ListedExports
                 'INSERT INTO exports (id, source_id, name, file_id, path, rows, received_at)'
                 . ' VALUES (?, ?, ?, ?, ?, ?, ?)',
             )->execute([$kept->id, $source->id, $kept->name, $file->id, $file->path, $kept->rows, Times::write($at)]);
-            if ($source->announcing) {
+            if ($source->announcing && $export->changed) {
                 $this->events->record('sync.export.received', $kept->id, ExportReceived::data($kept));
             }
             $this->pdo->prepare(

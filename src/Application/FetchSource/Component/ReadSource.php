@@ -7,12 +7,14 @@ namespace App\Application\FetchSource\Component;
 use App\Application\FetchSource\Data\Read;
 use App\Domain\Discovery;
 use App\Domain\FeedReader;
+use App\Domain\Goodreads;
 use App\Domain\IncomingItems;
 use App\Domain\NCore;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\Steam;
 use App\Domain\Tmdb;
+use App\Domain\YouTube;
 use RuntimeException;
 
 /**
@@ -22,7 +24,9 @@ use RuntimeException;
 final readonly class ReadSource
 {
     public function __construct(
+        private YouTube $youtube,
         private FeedReader $feeds,
+        private Goodreads $goodreads,
         private ReadImdb $imdb,
         private ReadMyAnimeList $myAnimeList,
         private Steam $steam,
@@ -36,10 +40,12 @@ final readonly class ReadSource
     public function __invoke(Source $source): Read
     {
         return new Read($source, match ($source->kind) {
+            SourceKind::YouTube => $this->youtube->uploads($source),
             SourceKind::Feed => $this->feeds->read(
                 $source->feedUrl ?? throw new RuntimeException("The feed source {$source->id} has no URL"),
                 $source->itemLink,
             ),
+            SourceKind::Goodreads => $this->goodreads->library($source),
             SourceKind::Imdb => ($this->imdb)($source),
             SourceKind::MyAnimeList => ($this->myAnimeList)($source),
             SourceKind::Steam => $this->steam->ownedGames(),

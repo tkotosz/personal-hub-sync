@@ -11,7 +11,9 @@ namespace App\Domain;
  */
 enum SourceKind: string
 {
+    case YouTube = 'youtube';
     case Feed = 'feed';
+    case Goodreads = 'goodreads';
     case Imdb = 'imdb';
     case MyAnimeList = 'myanimelist';
     case Steam = 'steam';
@@ -22,14 +24,16 @@ enum SourceKind: string
     /** Whether its fetches give exports (files) rather than items. */
     public function givesExports(): bool
     {
-        return $this === self::Imdb;
+        return $this === self::Imdb || $this === self::Goodreads;
     }
 
     /** The connection a source of this kind needs (a provider of its connections.yaml), if any. */
     public function connection(): ?string
     {
         return match ($this) {
+            self::YouTube => 'youtube',
             self::Feed, self::Discovery => null,
+            self::Goodreads => 'goodreads',
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',
             self::Tmdb => 'tmdb',

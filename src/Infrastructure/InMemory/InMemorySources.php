@@ -9,6 +9,7 @@ use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\Goodreads;
 use App\Domain\ItemLink;
 use App\Domain\KeepCount;
 use App\Domain\Source;
@@ -16,6 +17,7 @@ use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Domain\Tmdb;
+use App\Domain\YouTube;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
 use LogicException;
@@ -68,6 +70,8 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 200, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000005', 'imdbdiscovery', SourceKind::Discovery, 200, $at);
+        $this->addOne(Goodreads::SOURCE_ID, 'goodreads', SourceKind::Goodreads, 30, $at);
+        $this->addOne(YouTube::SOURCE_ID, 'youtube', SourceKind::YouTube, 1000, $at);
         $this->addOne(Tmdb::SOURCE_ID, 'tmdb', SourceKind::Tmdb, 1, $at);
     }
 
@@ -75,7 +79,11 @@ final class InMemorySources implements Sources, ListedSources
     private function addOne(string $id, string $name, SourceKind $kind, int $keep, DateTimeImmutable $at): void
     {
         $sourceName = SourceName::from($name);
-        $interval = FetchInterval::from($kind === SourceKind::NCore ? 900 : 86400);
+        $interval = FetchInterval::from(match ($kind) {
+            SourceKind::NCore => 900,
+            SourceKind::YouTube => 7200,
+            default => 86400,
+        });
         $keepCount = KeepCount::from($keep);
         if (
             !$sourceName instanceof SourceName || !$interval instanceof FetchInterval
@@ -123,6 +131,14 @@ final class InMemorySources implements Sources, ListedSources
 
     public function save(Source $source): void
     {
+        if ($source->kind === SourceKind::YouTube && $this->sources[$source->id]->enabled !== $source->enabled) {
+            $state = $source->state;
+            unset($state['next']);
+            if (!$source->enabled) {
+                $this->items->forget($source->id);
+            }
+            $source = $source->remembering($source->enabled ? $state : []);
+        }
         $this->sources[$source->id] = $source;
     }
 

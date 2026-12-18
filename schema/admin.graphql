@@ -9,6 +9,8 @@ enum SyncSourceKind {
   FEED
   "The owner's IMDb ratings and watchlist (coded; needs the IMDb connection): its fetches give exports."
   IMDB
+  "Goodreads library CSV, monthly or on demand."
+  GOODREADS
   "The owner's public MyAnimeList anime and manga lists (coded; needs the MyAnimeList connection): its fetches give items, one per change of an entry."
   MYANIMELIST
   "The owner's Steam games (coded; needs the Steam connection): its fetches give items, one per game played since."
@@ -17,6 +19,7 @@ enum SyncSourceKind {
   NCORE
   TMDB
   IMDBDISCOVERY
+  YOUTUBE
 }
 
 "Which field of a feed's items is their page."
@@ -61,6 +64,22 @@ type SyncSource {
   "A fetch asked for, made at the schedule's next look (within a minute)."
   fetchAsked: Boolean!
   discoveryStats: SyncDiscoveryStats
+  youtubeStatus: SyncYouTubeStatus
+}
+
+type SyncYouTubeStatus {
+  identity: ID
+  name: String
+  count: Int!
+  refreshedAt: DateTime
+  incomplete: Int!
+  interval: Int!
+  channels: [SyncYouTubeChannel!]!
+}
+
+type SyncYouTubeChannel {
+  id: ID!
+  name: String!
 }
 
 "An export kept from an export source (a CSV in the hub's files, sync/<source>/exports/; a rule usually moves it on)."
@@ -158,7 +177,7 @@ type FetchSyncSourcePayload {
   newExports: [SyncExport!]!
   "Whether they were announced (sync.item.received, sync.export.received): not on the source's first fetch."
   announced: Boolean!
-  "IMDb exports, discovery scans and TMDB refreshes run in the background."
+  "Goodreads and IMDb exports, discovery scans, YouTube checks and TMDB refreshes run in the background."
   queued: Boolean!
   "Why the fetch failed; null when it worked."
   problem: SyncProblem
@@ -218,6 +237,8 @@ type Query {
   syncReleases(region: SyncRegion!, from: String, through: String, first: Int = 20, after: String): SyncOpeningConnection!
   "The sources, oldest first."
   syncSources(first: Int = 20, after: String): SyncSourceConnection!
+  "Seven days of uploads by publication time. With since, non-baseline items first seen since that instant within retention."
+  syncYouTubeUploads(first: Int = 20, after: String, channel: ID, since: DateTime): SyncItemConnection!
   syncSource(id: ID!): SyncSource
   "Items kept, newest first (by when they were first seen); one source's when named, those first seen at or after since when given."
   syncItems(first: Int = 20, after: String, source: String, since: DateTime): SyncItemConnection!
@@ -233,7 +254,7 @@ type Mutation {
   updateSyncSource(input: UpdateSyncSourceInput!): SyncSourcePayload!
   "Stops following a feed and deletes every item kept from it."
   deleteSyncFeed(id: ID!): SyncSourcePayload!
-  "Fetches a source now, whether it is on or not; IMDb exports, discovery scans and TMDB refreshes are queued."
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks and TMDB refreshes are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

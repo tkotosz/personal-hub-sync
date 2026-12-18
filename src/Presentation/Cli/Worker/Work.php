@@ -43,7 +43,8 @@ final readonly class Work
         $failed = new FailedRounds();
         $lastRun = null;
         for ($round = 1;; ++$round) {
-            $sent = getenv('DISCOVERY_WORKER') === '1' || getenv('TMDB_WORKER') === '1' ? 0 : $this->round($relay);
+            $sent = getenv('DISCOVERY_WORKER') === '1' || getenv('TMDB_WORKER') === '1'
+                || getenv('YOUTUBE_WORKER') === '1' ? 0 : $this->round($relay);
             if ($sent === null && $failed->oneMore()) {
                 $this->logger->error('Worker rounds failed in a row: stopping, to start again with new connections', [
                     'rounds' => $failed->inARow(),
@@ -97,10 +98,14 @@ final readonly class Work
     {
         $scope = Context::getRoot()->activate();
         try {
+            if (getenv('YOUTUBE_WORKER') === '1') {
+                return $this->fetches->due($lastRun, youtube: $this->pdo);
+            }
             if (getenv('TMDB_WORKER') === '1') {
                 return $this->fetches->due($lastRun, null, $this->pdo);
             }
-            return $this->fetches->due($lastRun, getenv('DISCOVERY_WORKER') === '1' ? $this->pdo : null);
+            $discovery = getenv('DISCOVERY_WORKER') === '1' ? $this->pdo : null;
+            return $this->fetches->due($lastRun, $discovery, worker: $this->pdo);
         } finally {
             $scope->detach();
         }

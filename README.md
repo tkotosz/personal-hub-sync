@@ -222,3 +222,59 @@ exports, catalogue imports or release events are created. The admin query syncRe
 accepts region, inclusive from and through dates (YYYY-MM-DD), first and after. Results
 sort by day, title and numeric TMDB ID. Compare missingIds with totalCount to check mapping
 coverage. If refreshes fail, check Sources for the problem and each country's freshness.
+
+### Goodreads library
+
+The coded source starts disabled. In Connections create a Goodreads login with the full
+Cookie request header value from a signed-in www.goodreads.com Import/Export request and
+grant it to Sync. Treat it as a password. Never put it in a rule, an environment variable
+or a support message. Replace it in Connections after a login failure and use Fetch now.
+
+When enabled the first successful export in each Europe/Budapest calendar month satisfies
+the schedule. Fetch now also works while disabled and replaces the previous Goodreads
+download. No shelf scans are enabled. The interval field is unused for this calendar source.
+A source lock serializes generation. A separate job record survives worker restarts. A
+pending download must have returned 404 before it can be accepted. If generation is
+ambiguous, check Goodreads before requesting another export.
+
+The first CSV goes quietly to private Files under `sync/goodreads/exports/`. To reconcile
+it once, move it to `media/imports/goodreads/` and run `media_follow_goodreads` with that
+path. Review the results before enabling the [Goodreads to Media rule](examples/goodreads-to-media.json).
+Later exports are saved even when unchanged. Only changes by Book Id to membership, exclusive
+shelf, stars, date read or read count emit `sync.export.received` for `goodreads` / `library`.
+The rule moves by file id and uses the returned path. Private notes can be present in Files.
+Keep these files private. Sync history retention does not delete the underlying files.
+
+## YouTube subscriptions
+
+The single coded source `youtube` starts off. In Connections create a separate YouTube
+credential with the existing Google web client, authorize only YouTube read access and
+grant it to sync. Use the callback shown by Connections. Never revoke the Google project
+grant or change the Drive or Gmail credentials. In Sources use Fetch now while off to
+verify the channel identity and subscription count. Switch on to follow all subscriptions.
+Switching off clears the local uploads and channel state. A changed identity or lost grant
+also clears them and requires verification again.
+
+The dedicated sync-youtube worker asks Connections for a current token and verifies the
+identity before reading. It reconciles complete subscription pages daily and on demand.
+A failed or unexpectedly empty response preserves existing membership. It checks up to
+eight channels sequentially per round, normally every two hours per channel. Larger
+accounts spread out to roughly 4,000 channel checks per day. The worker limits API list
+calls to 8,800 per Pacific day in its source state and backs off on quota errors.
+These are estimates to check against actual quota after authorization.
+
+The Atom feed supplies candidates. The uploads playlist supplies the initial window,
+daily cross-checks and catch-up to the previous video after a gap. Each video is verified
+against the channel with videos.list. Public uploads include Shorts regardless of length
+or title. Upcoming and active broadcasts wait for publication. Incomplete checks leave
+the last good channel checkpoint intact. New subscriptions seed quietly. Metadata edits
+retain the original first-seen time and never produce another event.
+
+YouTube items expire after 28 days independently of the generic keep count.
+`syncYouTubeUploads` and `sync_youtube_uploads` page by publication time with a stable id
+tie-break, optionally by channel. The default window is seven days. Passing `since`
+selects arrivals by first-seen instant within retention and excludes quiet baselines.
+Group by fields.channelId, display fields.channel and publishedAt, deduplicate by
+sourceItemId. A report should take its cutoff before reading, handle Budapest calendar
+boundaries as instants, and only save the cutoff after all pages succeed and Sources
+shows no failed or pending checks.

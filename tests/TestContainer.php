@@ -12,7 +12,9 @@ use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
+use App\Domain\Goodreads;
 use App\Domain\Imdb;
+use App\Domain\IncomingExports;
 use App\Domain\IncomingItems;
 use App\Domain\Items;
 use App\Domain\MyAnimeList;
@@ -22,6 +24,7 @@ use App\Domain\Source;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Tmdb;
+use App\Domain\YouTube;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -93,6 +96,18 @@ final class TestContainer
             Files::class => $files,
             InMemoryImdb::class => $imdb,
             Imdb::class => $imdb,
+            YouTube::class => new class implements YouTube {
+                public function uploads(Source $source): IncomingItems
+                {
+                    return new IncomingItems([], []);
+                }
+            },
+            Goodreads::class => new class implements Goodreads {
+                public function library(Source $source): IncomingExports
+                {
+                    return new IncomingExports([], []);
+                }
+            },
             InMemoryNotices::class => $notices,
             InMemoryMyAnimeList::class => $myAnimeList,
             MyAnimeList::class => $myAnimeList,

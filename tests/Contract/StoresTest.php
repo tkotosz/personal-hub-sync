@@ -11,6 +11,7 @@ use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingExport;
+use App\Domain\IncomingExports;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Domain\Item;
@@ -23,6 +24,9 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Domain\YouTube;
+use App\Infrastructure\Goodreads\HttpGoodreads;
+use App\Infrastructure\Goodreads\Library;
 use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryItems;
@@ -35,19 +39,25 @@ use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
 use App\Infrastructure\Tmdb\PostgresTmdb;
 use App\Infrastructure\Tmdb\TmdbClient;
+use App\Infrastructure\YouTube\Subscriptions;
+use App\Presentation\Cli\Worker\Fetches;
 use App\Tests\Support\TestClock;
+use App\Tests\TestContainer;
 use Closure;
 use LogicException;
 use PDO;
 use PersonalHub\Sdk\Connections\Connections;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 use Safe\DateTimeImmutable;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 use Tkotosz\CloudEventsOutbox\Pdo\PdoOutbox;
 use Turnout\Database\Migrations;
+use Turnout\Testing\Requests;
+use Turnout\Testing\Responses;
 
 use function Safe\gzencode;
 use function Safe\json_decode;
@@ -64,6 +74,7 @@ final class StoresTest extends TestCase
     private const string IMDB = '01a28000-0000-7000-8000-000000000001';
     private const string MYANIMELIST = '01a28000-0000-7000-8000-000000000002';
     private const string STEAM = '01a28000-0000-7000-8000-000000000003';
+    private const string GOODREADS = '01a28000-0000-7000-8000-000000000007';
     private const string TMDB = '01a28000-0000-7000-8000-000000000006';
     private const string DISCOVERY = '01a28000-0000-7000-8000-000000000005';
     private const string NCORE = '01a28000-0000-7000-8000-000000000004';
@@ -133,7 +144,8 @@ final class StoresTest extends TestCase
             $sources->find($telex->id)?->state,
         );
         self::assertSame(
-            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB],
+            [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
+                self::GOODREADS, YouTube::SOURCE_ID],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -166,11 +178,12 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(8, $page->totalCount);
+        self::assertSame(10, $page->totalCount);
 
         $rest = $sources->page(10, $telex->id);
         self::assertSame(
-            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB],
+            [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
+                self::GOODREADS, YouTube::SOURCE_ID],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);
@@ -679,6 +692,206 @@ final class StoresTest extends TestCase
         $error = $tmdb->refresh();
         $pdo->commit();
         return $error;
+    }
+
+    public function testGoodreadsOverlappingRequestAndExportCommit(): void
+    {
+        $pdo = self::postgres();
+        $sources = new PostgresSources($pdo);
+        $source = $sources->find(self::GOODREADS);
+        self::assertNotNull($source);
+        $sources->save($source->askedToFetch());
+        self::assertTrue($sources->find(self::GOODREADS)?->fetchAsked);
+        $at = new DateTimeImmutable('2026-12-31T22:59:59Z');
+        $done = $source->fetched($at)->remembering(['digest' => 'previous']);
+        $pdo->beginTransaction();
+        $sources->save($done);
+        $pdo->commit();
+        $sources->save($source->askedToFetch());
+        self::assertFalse($sources->find(self::GOODREADS)?->fetchAsked);
+        $exports = self::postgresExports();
+        $file = new SavedFile('id', 'sync/goodreads/exports/test.csv');
+        $pdo->beginTransaction();
+        $exports->keep($done, new IncomingExport('library', 'csv', 2, false), $file, $at);
+        self::assertSame([], self::outbox($pdo));
+        $exports->keep($done, new IncomingExport('library', 'csv', 2), $file, $at);
+        $sources->save($done->remembering(['digest' => 'next']));
+        self::assertCount(1, self::outbox($pdo));
+        $pdo->rollBack();
+        self::assertSame([], self::outbox($pdo));
+        self::assertSame(['digest' => 'previous'], $sources->find(self::GOODREADS)?->state);
+    }
+
+    public function testGoodreadsRecoveryAndMonthBoundary(): void
+    {
+        $pdo = self::postgres();
+        $source = (new PostgresSources($pdo))->find(self::GOODREADS);
+        self::assertNotNull($source);
+        $clock = new TestClock();
+        self::assertFalse($source->isDueAt($clock->now()));
+        $source = $source->withSettings(true, $source->interval, $source->keep, null, $source->itemLink);
+        self::assertTrue($source->isDueAt($clock->now()));
+        $page = static fn () => new MockResponse(
+            '<meta name="csrf-token" content="test"><button id="export" data-userid="12">Export</button>',
+            ['response_headers' => ['Content-Type: text/html']],
+        );
+        $pending = static fn () => new MockResponse('', ['http_code' => 404]);
+        $csv = static fn (string $body) => new MockResponse($body, ['response_headers' => ['Content-Type: text/csv']]);
+        $body = "Book Id,Title,Author,My Rating,Exclusive Shelf,Date Read,Read Count,Date Added\n1,A,B,4,read,,1,\n";
+        $post = static fn () => new MockResponse('ok', ['response_headers' => ['Content-Type: text/plain']]);
+        $mock = new MockHttpClient([
+            $page(), $post(), $pending(), $pending(), new MockResponse('', ['http_code' => 500]),
+            $page(), $csv(''), $csv($body),
+            $page(), $post(), $pending(), $csv(''), $csv($body),
+            $page(), $post(), $pending(), $csv(''), $csv(str_replace(',4,', ',5,', $body)),
+        ]);
+        $credentials = new MockHttpClient(static fn () => new MockResponse(
+            '{"kind":"fields","fields":{"cookie":"a=test"}}',
+        ));
+        $library = new Library(new HttpGoodreads(
+            $mock,
+            new Connections($credentials, 'token', $clock, 'http://connections:8080'),
+            static function (): void {
+            },
+        ), static fn () => $pdo, $clock);
+        self::assertInstanceOf(FetchProblem::class, $library->library($source));
+        self::assertSame([], $source->state);
+        $first = $library->library($source);
+        self::assertInstanceOf(IncomingExports::class, $first);
+        self::assertSame(8, $mock->getRequestsCount());
+        $source = $source->fetched(new DateTimeImmutable('2026-12-31T22:59:59Z'))->remembering($first->state);
+        self::assertFalse($source->isDueAt(new DateTimeImmutable('2026-12-31T22:59:59Z')));
+        self::assertTrue($source->isDueAt(new DateTimeImmutable('2026-12-31T23:00:00Z')));
+        self::assertTrue($source->askedToFetch()->isDueAt($clock->now()));
+        $same = $library->library($source);
+        self::assertInstanceOf(IncomingExports::class, $same);
+        self::assertFalse($same->exports[0]->changed);
+        $changed = $library->library($source->remembering($same->state));
+        self::assertInstanceOf(IncomingExports::class, $changed);
+        self::assertTrue($changed->exports[0]->changed);
+    }
+
+    public function testYouTubeThroughConnectionsWorkerAndAdmin(): void
+    {
+        $pdo = self::postgres();
+        $sources = new PostgresSources($pdo);
+        $items = new PostgresItems($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+        $clock = new TestClock();
+        $channel = 'UC' . str_repeat('a', 22);
+        $identity = new MockResponse(json_encode(['items' => [[
+            'id' => 'UC' . str_repeat('b', 22), 'snippet' => ['title' => 'Viewer'],
+        ]]]));
+        $subs = new MockResponse(json_encode(['items' => [['snippet' => [
+            'resourceId' => ['channelId' => $channel], 'title' => 'Trail Journal',
+        ]]]]));
+        $regular = 'regular0001';
+        $short = 'vertical001';
+        $feed = static fn (string $id): MockResponse => new MockResponse(
+            "<feed><entry><id>yt:video:$id</id><published>2026-12-16T07:00:00Z</published>"
+            . "<link href=\"https://www.youtube.com/shorts/$id\"/></entry></feed>",
+        );
+        $playlist = new MockResponse(json_encode(['items' => [[
+            'id' => $channel, 'contentDetails' => ['relatedPlaylists' => ['uploads' => 'programmes']],
+        ]]]));
+        $page = static fn (string $id, ?string $next = null): MockResponse => new MockResponse(json_encode([
+            'items' => [['contentDetails' => ['videoId' => $id, 'videoPublishedAt' => '2026-12-16T07:00:00Z']]],
+            'nextPageToken' => $next,
+        ]));
+        $video = static fn (string $id, string $title): array => [
+            'id' => $id, 'status' => ['privacyStatus' => 'public'],
+            'snippet' => [
+                'channelId' => $channel, 'channelTitle' => 'Trail Journal', 'title' => $title,
+                'publishedAt' => '2026-12-16T07:00:00Z', 'liveBroadcastContent' => 'none',
+            ],
+        ];
+        $google = new MockHttpClient([
+            $identity, $subs,
+            clone $identity, clone $subs, $feed($regular), $playlist, $page($regular),
+            new MockResponse(json_encode(['items' => [$video($regular, 'First')]])),
+            clone $identity, $feed($short), clone $playlist, $page($short, 'older'), $page($regular),
+            new MockResponse(json_encode(['items' => [$video($short, 'New'), $video($regular, 'Edit')]])),
+            new MockResponse(json_encode(['items' => [[
+                'id' => 'UC' . str_repeat('c', 22), 'snippet' => ['title' => 'Other'],
+            ]]])),
+        ]);
+        $tokens = new MockHttpClient([
+            new MockResponse('{"accessToken":"one"}'), new MockResponse('{"accessToken":"two"}'),
+            new MockResponse('{"accessToken":"three"}'),
+        ]);
+        $kernel = TestContainer::kernel([
+            YouTube::class => new Subscriptions($google, new Connections($tokens, 'service', $clock), $clock),
+            ClockInterface::class => $clock, Sources::class => $sources, ListedSources::class => $sources,
+            Items::class => $items, ListedItems::class => $items,
+        ]);
+        $worker = $kernel->container()->get(Fetches::class);
+        $ask = static fn (string $query): mixed => Responses::json($kernel->handle(Requests::json('/graphql/admin', [
+            'query' => str_replace('SOURCE', YouTube::SOURCE_ID, $query),
+        ])));
+        $enable = 'mutation { updateSyncSource(input:{id:"SOURCE",enabled:true}) { userErrors { code } } }';
+        self::assertSame(
+            ['data' => ['updateSyncSource' => ['userErrors' => [['code' => 'VERIFY_YOUTUBE']]]]],
+            $ask($enable)
+        );
+        self::assertSame(
+            ['data' => ['fetchSyncSource' => ['queued' => true]]],
+            $ask('mutation { fetchSyncSource(id:"SOURCE") { queued } }')
+        );
+        $worker->due(null, youtube: $pdo);
+        self::assertSame(1, $sources->find(YouTube::SOURCE_ID)?->state['count'] ?? null);
+        self::assertSame(['data' => ['updateSyncSource' => ['userErrors' => []]]], $ask($enable));
+        $worker->due(null, youtube: $pdo);
+        self::assertSame(1, $items->page(5, null, 'youtube', null)->totalCount);
+        self::assertSame([], self::outbox($pdo));
+        $clock->pass(7200);
+        $worker->due(null, youtube: $pdo);
+        self::assertSame(2, $tokens->getRequestsCount());
+        self::assertSame(['sync.item.received'], array_column(self::outbox($pdo), 'type'));
+        self::assertSame(
+            ['data' => ['syncYouTubeUploads' => ['nodes' => [['title' => 'New'], ['title' => 'Edit']]]]],
+            $ask('{ syncYouTubeUploads { nodes { title } } }')
+        );
+        $clock->pass(7200);
+        $worker->due(null, youtube: $pdo);
+        self::assertFalse($sources->find(YouTube::SOURCE_ID)->enabled);
+        self::assertSame(0, $items->page(5, null, 'youtube', null)->totalCount);
+    }
+
+    /** @param Closure(): array{Sources&ListedSources, Items&ListedItems} $adapters */
+    #[DataProvider('adapters')]
+    public function testYouTubePublicationPagingAndReportCutoff(Closure $adapters): void
+    {
+        [$sources, $items] = $adapters();
+        $source = $sources->find(YouTube::SOURCE_ID);
+        self::assertNotNull($source);
+        self::assertFalse($source->enabled);
+        $cutoff = new DateTimeImmutable('2026-10-25T02:30:00+02:00');
+        $later = new DateTimeImmutable('2026-10-25T02:30:00+01:00');
+        $state = ['sub:a' => 'Studio', 'sub:b' => 'Trail'];
+        $upload = static fn (string $id, string $name, string $channel, int $hours, string $quiet): IncomingItem =>
+            new IncomingItem('video' . $id, $name, null, $cutoff->modify("-$hours hours"), [
+                'channelId' => [$channel], 'baseline' => [$quiet],
+            ]);
+        $active = $source->fetched($cutoff);
+        $items->keepNew($active, new IncomingItems([
+            $upload('1', 'A', 'a', 1, 'yes'), $upload('2', 'B', 'b', 3, 'yes'),
+        ], $state), $cutoff);
+        $again = new IncomingItems([
+            $upload('1', 'Edited', 'a', 1, 'no'), $upload('3', 'Late', 'b', 2, 'no'),
+        ], $state);
+        $items->keepNew($active, $again, $later);
+        self::assertSame([], $items->keepNew($active, $again, $later));
+        $from = $cutoff->modify('-7 days');
+        $page = $items->page(2, null, 'youtube', null, $from);
+        self::assertSame(['Edited', 'Late'], self::titles($page->items));
+        self::assertTrue($page->hasNextPage);
+        self::assertSame(['B'], self::titles($items->page(2, $page->items[1]->id, 'youtube', null, $from)->items));
+        self::assertSame(['Late', 'B'], self::titles($items->page(5, null, 'youtube', null, $from, 'b')->items));
+        self::assertSame(['Late'], self::titles($items->page(5, null, 'youtube', $cutoff, $from)->items));
+        self::assertSame(['Late'], self::titles($items->page(5, null, 'youtube', $later, $from)->items));
+        $items->keepNew($active, new IncomingItems([], ['sub:a' => 'Studio']), $later);
+        self::assertSame(['Edited'], self::titles($items->page(5, null, 'youtube', null, $from)->items));
+        $items->keepNew($active, new IncomingItems([], $state), $later->modify('+29 days'));
+        self::assertSame(0, $items->page(5, null, 'youtube', null)->totalCount);
     }
 
     private static function postgres(): PDO

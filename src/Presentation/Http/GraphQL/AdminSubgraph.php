@@ -39,11 +39,13 @@ use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
 use App\Domain\Tmdb;
+use App\Domain\YouTube;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
 use GraphQL\Error\UserError;
 use PersonalHub\Sdk\GraphQL\Connection;
+use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Tkotosz\GraphQLFederation\Subgraph;
@@ -63,7 +65,7 @@ final class AdminSubgraph
 {
     private ?Subgraph $subgraph = null;
 
-    public function __construct(private readonly Pipelines $pipelines)
+    public function __construct(private readonly Pipelines $pipelines, private readonly ClockInterface $clock)
     {
     }
 
@@ -75,6 +77,7 @@ final class AdminSubgraph
                 'Query.syncReleases' => fn (mixed $root, array $args): array => $this->releases($args),
                 'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
+                'Query.syncYouTubeUploads' => fn (mixed $root, array $args): array => $this->items($args, true),
                 'Query.syncItems' => fn (mixed $root, array $args): array => $this->items($args),
                 'Query.syncItem' => fn (mixed $root, array $args): ?array => $this->item(self::id($args)),
                 'Query.syncExports' => fn (mixed $root, array $args): array => $this->exports($args),
@@ -173,7 +176,7 @@ final class AdminSubgraph
      * @param array<string, mixed> $args
      * @return array<string, mixed>
      */
-    private function items(array $args): array
+    private function items(array $args, bool $youtube = false): array
     {
         $since = null;
         if (is_string($args['since'] ?? null)) {
@@ -186,8 +189,10 @@ final class AdminSubgraph
         $page = $this->pipelines->run(ListItems::class, new ItemsQuery(
             self::first($args),
             self::after($args),
-            is_string($args['source'] ?? null) ? $args['source'] : null,
+            $youtube ? 'youtube' : (is_string($args['source'] ?? null) ? $args['source'] : null),
             $since,
+            $youtube ? $this->clock->now()->modify($since === null ? '-168 hours' : '-672 hours') : null,
+            is_string($args['channel'] ?? null) ? $args['channel'] : null,
         ));
         if ($page instanceof BrokenPipe) {
             throw new RuntimeException('The items could not be read', 0, $page->exception);
@@ -265,6 +270,15 @@ final class AdminSubgraph
      */
     private function update(array $input): array
     {
+        if (($input['id'] ?? null) === YouTube::SOURCE_ID && ($input['enabled'] ?? null) === true) {
+            $current = $this->source(YouTube::SOURCE_ID);
+            if (!is_array($current['youtubeStatus'] ?? null) || !isset($current['youtubeStatus']['identity'])) {
+                return ['source' => null, 'userErrors' => [[
+                    'code' => 'VERIFY_YOUTUBE', 'path' => ['input', 'enabled'],
+                    'message' => 'Use Fetch now to verify the YouTube account first.',
+                ]]];
+            }
+        }
         $source = $this->pipelines->run(ChangeSource::class, new SourceChanges(
             self::string($input, 'id'),
             is_bool($input['enabled'] ?? null) ? $input['enabled'] : null,
@@ -320,7 +334,7 @@ final class AdminSubgraph
             $shown instanceof ListedSource
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
-                [SourceKind::Discovery, SourceKind::Tmdb],
+                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube],
                 true,
             ))
         ) {
@@ -482,8 +496,31 @@ final class AdminSubgraph
             'connection' => $source->kind->connection(),
             'givesExports' => $source->kind->givesExports(),
             'fetchAsked' => $source->fetchAsked,
+            'youtubeStatus' => $source->kind === SourceKind::YouTube ? self::youtube($source) : null,
             'discoveryStats' => $source->kind === SourceKind::Discovery && $source->announcing
                 ? $source->state : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function youtube(Source $source): array
+    {
+        $state = $source->state;
+        $channels = [];
+        foreach ($state as $key => $value) {
+            if (str_starts_with($key, 'sub:')) {
+                $channels[] = ['id' => substr($key, 4), 'name' => $value];
+            }
+        }
+        return [
+            'identity' => $state['identity'] ?? null,
+            'name' => $state['name'] ?? null,
+            'count' => $state['count'] ?? 0,
+            'incomplete' => $state['incomplete'] ?? 0,
+            'interval' => $state['interval'] ?? $source->interval->seconds(),
+            'channels' => $channels,
+            'refreshedAt' => isset($state['refreshed'])
+                ? self::time(new SafeDateTimeImmutable('@' . $state['refreshed'])) : null,
         ];
     }
 

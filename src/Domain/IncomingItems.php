@@ -14,7 +14,10 @@ final readonly class IncomingItems
      * @param list<IncomingItem> $items
      * @param array<string, string|int>|null $state
      */
-    public function __construct(public array $items, public ?array $state = null)
-    {
+    public function __construct(
+        public array $items,
+        public ?array $state = null,
+        public ?FetchProblem $partial = null,
+    ) {
     }
 }
