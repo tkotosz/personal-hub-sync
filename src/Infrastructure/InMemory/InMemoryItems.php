@@ -11,6 +11,7 @@ use App\Domain\IncomingItems;
 use App\Domain\Item;
 use App\Domain\Items;
 use App\Domain\Source;
+use App\Domain\SourceKind;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
 
@@ -31,6 +32,22 @@ final class InMemoryItems implements Items, ListedItems
         $new = [];
         foreach (array_reverse($incoming->items) as $incomingItem) {
             if ($this->seen($source->id, $incomingItem->sourceItemId)) {
+                if ($source->kind === SourceKind::YouTube) {
+                    foreach ($this->of($source->id) as $old) {
+                        if ($old->sourceItemId === $incomingItem->sourceItemId) {
+                            $this->items[$old->id] = [$source->id, new Item(
+                                $old->id,
+                                $old->source,
+                                $old->sourceItemId,
+                                $incomingItem->title,
+                                $old->url,
+                                $incomingItem->publishedAt,
+                                ['baseline' => $old->fields['baseline']] + $incomingItem->fields,
+                                $old->firstSeenAt,
+                            )];
+                        }
+                    }
+                }
                 continue;
             }
             $seenAt = $at->modify('+' . count($new) . ' milliseconds');
@@ -46,22 +63,55 @@ final class InMemoryItems implements Items, ListedItems
             );
             $this->items[$item->id] = [$source->id, $item];
             $new[] = $item;
-            if ($source->announcing) {
+            if (
+                $source->announcing && ($source->kind !== SourceKind::YouTube
+                    || ($item->fields['baseline'][0] ?? null) === 'no')
+            ) {
                 $this->announced[] = "sync.item.received $item->title";
             }
         }
-        $this->purge($source, $incoming);
+        if ($source->kind === SourceKind::YouTube) {
+            foreach ($this->of($source->id) as $item) {
+                if (
+                    $item->firstSeenAt < $at->modify('-28 days')
+                    || !isset($incoming->state['sub:' . $item->fields['channelId'][0]])
+                ) {
+                    unset($this->items[$item->id]);
+                }
+            }
+        } else {
+            $this->purge($source, $incoming);
+        }
 
         return $new;
     }
 
-    public function page(int $first, ?string $afterId, ?string $source, ?DateTimeImmutable $since): ItemPage
-    {
+    public function page(
+        int $first,
+        ?string $afterId,
+        ?string $source,
+        ?DateTimeImmutable $since,
+        ?DateTimeImmutable $publishedSince = null,
+        ?string $channel = null,
+    ): ItemPage {
         $matching = array_values(array_filter(
             array_reverse(array_column($this->items, 1)),
             static fn (Item $item): bool => ($source === null || $item->source->asString() === $source)
                 && ($since === null || $item->firstSeenAt >= $since),
         ));
+        if ($publishedSince !== null) {
+            $matching = array_values(array_filter(
+                $matching,
+                static fn (Item $i): bool => $i->publishedAt >= $publishedSince
+                    && ($channel === null || ($i->fields['channelId'][0] ?? null) === $channel)
+                    && ($since === null || ($i->fields['baseline'][0] ?? null) === 'no'),
+            ));
+            usort($matching, static fn (Item $a, Item $b): int =>
+                ($b->publishedAt <=> $a->publishedAt) ?: strcmp($b->id, $a->id));
+            $index = $afterId === null ? -1 : array_search($afterId, array_column($matching, 'id'), true);
+            $page = $index === false ? [] : array_slice($matching, $index + 1);
+            return new ItemPage(array_slice($page, 0, $first), count($page) > $first, count($matching));
+        }
         $page = $afterId === null ? $matching : array_values(array_filter(
             $matching,
             static fn (Item $item): bool => strcmp($item->id, $afterId) < 0,

@@ -48,6 +48,7 @@ final readonly class PostgresItems implements Items, ListedItems
             if ($own) {
                 $this->pdo->beginTransaction();
             }
+            $youtube = $source->kind === SourceKind::YouTube;
             $insert = $this->pdo->prepare(
                 'INSERT INTO items (id, source_id, source_item_id, title, url, published_at, fields, first_seen_at)'
                 . ' VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?) ON CONFLICT (source_id, source_item_id) DO NOTHING',
@@ -66,14 +67,37 @@ final readonly class PostgresItems implements Items, ListedItems
                     Times::write($seenAt),
                 ]);
                 if ($insert->rowCount() === 0) {
+                    if ($youtube) {
+                        $this->pdo->prepare(
+                            "UPDATE items SET title = ?, published_at = ?, fields = CAST(? AS jsonb)"
+                            . " || jsonb_build_object('baseline', fields->'baseline')"
+                            . " WHERE source_id = ? AND source_item_id = ?",
+                        )->execute([
+                            $item->title,
+                            Times::write($item->publishedAt),
+                            json_encode($item->fields),
+                            $source->id,
+                            $item->sourceItemId,
+                        ]);
+                    }
                     continue; // seen before
                 }
                 $new[] = $item;
-                if ($source->announcing) {
+                if (
+                    $source->announcing && ($source->kind !== SourceKind::YouTube
+                    || ($item->fields['baseline'][0] ?? null) === 'no')
+                ) {
                     $this->events->record('sync.item.received', $item->id, ItemReceived::data($item));
                 }
             }
-            $this->purge($source, $incoming);
+            if ($youtube) {
+                $this->pdo->prepare(
+                    "DELETE FROM items WHERE source_id = ? AND (first_seen_at < ? OR NOT"
+                    . " jsonb_exists(CAST(? AS jsonb), 'sub:' || (fields->'channelId'->>0)))",
+                )->execute([$source->id, Times::write($at->modify('-28 days')), json_encode($incoming->state)]);
+            } else {
+                $this->purge($source, $incoming);
+            }
             if ($own) {
                 $this->pdo->commit();
             }
@@ -87,8 +111,14 @@ final readonly class PostgresItems implements Items, ListedItems
         return $new;
     }
 
-    public function page(int $first, ?string $afterId, ?string $source, ?DateTimeImmutable $since): ItemPage
-    {
+    public function page(
+        int $first,
+        ?string $afterId,
+        ?string $source,
+        ?DateTimeImmutable $since,
+        ?DateTimeImmutable $publishedSince = null,
+        ?string $channel = null,
+    ): ItemPage {
         $where = [];
         $values = [];
         if ($source !== null) {
@@ -99,19 +129,32 @@ final readonly class PostgresItems implements Items, ListedItems
             $where[] = 'i.first_seen_at >= CAST(:since AS timestamptz)';
             $values['since'] = Times::write($since);
         }
+        if ($publishedSince !== null) {
+            $where[] = 'i.published_at >= CAST(:published AS timestamptz)';
+            $values['published'] = Times::write($publishedSince);
+            if ($channel !== null) {
+                $where[] = "i.fields->'channelId'->>0 = :channel";
+                $values['channel'] = $channel;
+            }
+            if ($since !== null) {
+                $where[] = "i.fields->'baseline'->>0 = 'no'";
+            }
+        }
         $filter = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
         $total = $this->rows(
             "SELECT COUNT(*) AS total FROM items i JOIN sources s ON s.id = i.source_id$filter",
             $values,
         );
         if ($afterId !== null && self::isUuid($afterId)) {
-            $where[] = 'i.id < CAST(:after AS uuid)';
+            $where[] = $publishedSince === null ? 'i.id < CAST(:after AS uuid)'
+                : '(i.published_at, i.id) < (SELECT published_at, id FROM items WHERE id = CAST(:after AS uuid))';
             $values['after'] = $afterId;
         }
         $rows = $this->rows(
             'SELECT ' . self::select() . ' FROM items i JOIN sources s ON s.id = i.source_id'
             . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
-            . ' ORDER BY i.id DESC LIMIT :limit',
+            . ($publishedSince === null ? ' ORDER BY i.id DESC' : ' ORDER BY i.published_at DESC, i.id DESC')
+            . ' LIMIT :limit',
             [...$values, 'limit' => $first + 1],
         );
         $items = array_map(self::stored(...), $rows);

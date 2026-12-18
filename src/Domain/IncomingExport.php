@@ -8,7 +8,11 @@ namespace App\Domain;
 final readonly class IncomingExport
 {
     /** @param non-empty-string $name */
-    public function __construct(public string $name, public string $content, public int $rows)
-    {
+    public function __construct(
+        public string $name,
+        public string $content,
+        public int $rows,
+        public bool $changed = true,
+    ) {
     }
 }

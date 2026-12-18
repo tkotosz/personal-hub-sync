@@ -11,7 +11,7 @@ setup: ## Create .env.docker with the service's database and broker user (in the
 	PLATFORM_DIR=$(PLATFORM_DIR) bin/setup
 
 up: setup ## Build and start the service next to the platform, then compose the gateways' schemas
-	$(COMPOSE) up -d --build --wait sync sync-migrate sync-worker sync-discovery sync-tmdb
+	$(COMPOSE) up -d --build --wait sync sync-migrate sync-worker sync-discovery sync-tmdb sync-youtube
 	$(MAKE) -C $(PLATFORM_DIR) compose-schema
 
 down: ## Stop the service (its data stays in the platform's database)

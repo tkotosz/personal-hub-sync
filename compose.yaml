@@ -57,7 +57,7 @@ services:
       # The events it publishes (personal-hub contract/labels.md); it consumes none. The outside
       # services it talks to directly: the feeds it reads on the web.
       personal-hub.events.publishes: sync.item.received, sync.export.received, sync.notification.requested
-      personal-hub.external: web-feeds, imdb, myanimelist, steam, ncore, tmdb
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, youtube
       # Its connections.yaml (public/connections.yaml): the IMDb login, whose cookie connections keeps.
       personal-hub.connections: "true"
       personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
@@ -76,7 +76,7 @@ services:
     command: vendor/bin/turnout worker:run
     labels:
       # The feeds, the IMDb account, the MyAnimeList lists, nCore releases and the Steam games it fetches on schedule.
-      personal-hub.external: web-feeds, imdb, myanimelist, steam, ncore, tmdb
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb
     environment:
       <<: *environment
       # A long-running worker exports each span as it ends (batches would wait for the next one).
@@ -113,6 +113,22 @@ services:
     environment:
       <<: *environment
       TMDB_WORKER: "1"
+    healthcheck: { disable: true }
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    tmpfs: [/tmp]
+    volumes: [*traces]
+    logging: *logging
+
+  sync-youtube:
+    restart: unless-stopped
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}sync:${IMAGE_TAG:-latest}
+    command: vendor/bin/turnout worker:run
+    labels:
+      personal-hub.external: youtube
+    environment:
+      <<: *environment
+      YOUTUBE_WORKER: "1"
     healthcheck: { disable: true }
     depends_on:
       sync-migrate: { condition: service_completed_successfully }

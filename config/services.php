@@ -9,6 +9,7 @@ use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
+use App\Domain\Goodreads;
 use App\Domain\Imdb;
 use App\Domain\Items;
 use App\Domain\MyAnimeList;
@@ -17,11 +18,14 @@ use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Tmdb;
+use App\Domain\YouTube;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
 use App\Infrastructure\Feeds\HttpNCore;
 use App\Infrastructure\Files\HttpFiles;
+use App\Infrastructure\Goodreads\HttpGoodreads;
+use App\Infrastructure\Goodreads\Library;
 use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
@@ -34,6 +38,7 @@ use App\Infrastructure\Postgres\PostgresSources;
 use App\Infrastructure\Steam\HttpSteam;
 use App\Infrastructure\Tmdb\PostgresTmdb;
 use App\Infrastructure\Tmdb\TmdbClient;
+use App\Infrastructure\YouTube\Subscriptions;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
@@ -106,6 +111,22 @@ return [
 
     // the owner's IMDb account, with the cookie of the imdb connection granted to sync (personal-hub's
     // connections service): an HTTP client without a logger, as the cookie travels in its headers
+    Goodreads::class => static fn (Container $c): Goodreads => new Library(
+        new HttpGoodreads(
+            HttpClient::create(),
+            new Connections(
+                HttpClient::create(),
+                $required($c, 'SERVICE_TOKEN'),
+                $c->get(ClockInterface::class),
+                $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+            ),
+            static function (int $seconds): void {
+                sleep($seconds);
+            },
+        ),
+        static fn (): PDO => Connection::fromUrl($required($c, 'DATABASE_URL')),
+        $c->get(ClockInterface::class),
+    ),
     Imdb::class => static fn (Container $c): Imdb => new HttpImdb(
         HttpClient::create(),
         new Connections(
@@ -134,6 +155,16 @@ return [
         $c->get(PDO::class),
         new TitleBasics(HttpClient::create()),
         500000,
+    ),
+    YouTube::class => static fn (Container $c): YouTube => new Subscriptions(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
+        $c->get(ClockInterface::class),
     ),
     NCore::class => static fn (Container $c): NCore => new HttpNCore(
         HttpClient::create(),

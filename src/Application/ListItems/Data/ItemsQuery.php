@@ -19,6 +19,8 @@ final readonly class ItemsQuery
         public ?string $after = null,
         public ?string $source = null,
         public ?DateTimeImmutable $since = null,
+        public ?DateTimeImmutable $publishedSince = null,
+        public ?string $channel = null,
     ) {
     }
 }

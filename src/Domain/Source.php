@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain;
 
 use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * A source the service follows: its name, what reads it (its kind), whether it is on, how often it
@@ -42,6 +43,27 @@ final readonly class Source
     public function isDueAt(DateTimeImmutable $now): bool
     {
         $last = $this->status->lastFetchAt;
+
+        if ($this->kind === SourceKind::YouTube) {
+            return $this->fetchAsked || (($this->enabled || isset($this->state['identity']))
+                && $now->getTimestamp() >= ($this->state['next'] ?? 0));
+        }
+
+        if ($this->kind === SourceKind::Goodreads && !$this->fetchAsked) {
+            $zone = new DateTimeZone('Europe/Budapest');
+            $success = $this->status->lastSuccessAt;
+            if (
+                !$this->enabled
+                || $success?->setTimezone($zone)->format('Y-m') === $now->setTimezone($zone)->format('Y-m')
+            ) {
+                return false;
+            }
+            // Pause on an ambiguous generation or login challenge until the owner uses Fetch now.
+            return $this->status->failingSince === null || (
+                $this->status->lastProblem?->ownerMustAct !== true
+                && ($last === null || $now->getTimestamp() - $last->getTimestamp() >= 86400)
+            );
+        }
 
         return $this->fetchAsked || ($this->enabled
             && ($last === null || $now->getTimestamp() - $last->getTimestamp() >= $this->interval->seconds()));

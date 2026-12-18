@@ -17,6 +17,13 @@ final readonly class FindItemPage
 
     public function __invoke(ItemsQuery $query): ItemPage
     {
-        return $this->items->page($query->first, $query->after, $query->source, $query->since);
+        return $this->items->page(
+            $query->first,
+            $query->after,
+            $query->source,
+            $query->since,
+            $query->publishedSince,
+            $query->channel,
+        );
     }
 }

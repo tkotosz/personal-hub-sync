@@ -54,6 +54,7 @@ final class Layers
                 Selector::inNamespace('Tkotosz\NoThrow'),
                 Selector::classname(RuntimeException::class),
                 Selector::classname(DateTimeImmutable::class),
+                Selector::classname(DateTimeZone::class),
                 // an enum's values (SourceKind)
                 Selector::classname(BackedEnum::class),
                 // a value that can't be made (InvalidText) is a domain error, as the pipeline knows them

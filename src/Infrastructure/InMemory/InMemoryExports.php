@@ -27,7 +27,7 @@ final class InMemoryExports implements Exports, ListedExports
     {
         $kept = new Export(Uuid7::at($at), $source->name, $export->name, $file, $export->rows, $at);
         $this->exports[] = [$source->id, $kept];
-        if ($source->announcing) {
+        if ($source->announcing && $export->changed) {
             $this->announced[] = "sync.export.received $export->name";
         }
         $of = array_values(array_filter($this->exports, static fn (array $e): bool => $e[0] === $source->id));

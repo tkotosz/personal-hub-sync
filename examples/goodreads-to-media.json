@@ -1,0 +1,16 @@
+{
+  "trigger": { "event": "sync.export.received" },
+  "steps": [
+    { "check": [
+      { "value": "{{ trigger.data.source }}", "equals": "goodreads" },
+      { "value": "{{ trigger.data.export }}", "equals": "library" }
+    ] },
+    { "id": "move", "call": "files_move", "inputs": {
+      "id": "{{ trigger.data.fileId }}",
+      "to": "media/imports/goodreads/{{ trigger.data.id }}.csv"
+    } },
+    { "id": "follow", "call": "media_follow_goodreads", "inputs": {
+      "path": "{{ steps.move.moveFile.file.path }}"
+    } }
+  ]
+}

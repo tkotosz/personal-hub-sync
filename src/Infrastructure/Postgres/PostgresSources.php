@@ -105,6 +105,38 @@ final readonly class PostgresSources implements Sources, ListedSources
     {
         $status = $source->status;
         try {
+            if ($source->kind === SourceKind::Goodreads && !$this->pdo->inTransaction()) {
+                // A manual request that waited for this export already got its result.
+                $this->pdo->prepare(
+                    'UPDATE sources SET enabled = ?, keep = ?, fetch_asked = fetch_asked OR'
+                    . ' (CAST(? AS bool) AND last_fetch_at IS NOT DISTINCT FROM CAST(? AS timestamptz)) WHERE id = ?',
+                )->execute([
+                    $source->enabled ? 'true' : 'false',
+                    $source->keep->count(),
+                    $source->fetchAsked ? 'true' : 'false',
+                    Times::write($status->lastFetchAt),
+                    $source->id,
+                ]);
+                return;
+            }
+            if ($source->kind === SourceKind::YouTube && !$this->pdo->inTransaction()) {
+                // A switch changes the schedule immediately. Disabling also erases the subscription cache.
+                $this->pdo->prepare(
+                    "WITH changed AS (UPDATE sources SET enabled = ?, fetch_every_seconds = ?,"
+                    . " fetch_asked = fetch_asked OR ?, state = CASE WHEN enabled AND NOT CAST(? AS bool)"
+                    . " THEN '{}'::jsonb WHEN enabled <> CAST(? AS bool) THEN state - 'next' ELSE state END"
+                    . " WHERE id = ? RETURNING id, enabled)"
+                    . " DELETE FROM items USING changed WHERE source_id = changed.id AND NOT changed.enabled",
+                )->execute([
+                    $source->enabled ? 'true' : 'false',
+                    $source->interval->seconds(),
+                    $source->fetchAsked ? 'true' : 'false',
+                    $source->enabled ? 'true' : 'false',
+                    $source->enabled ? 'true' : 'false',
+                    $source->id,
+                ]);
+                return;
+            }
             // HTTP can read the previous status while the worker holds its row lock.
             // Never write that old baseline flag or state back after waiting for the lock.
             if (

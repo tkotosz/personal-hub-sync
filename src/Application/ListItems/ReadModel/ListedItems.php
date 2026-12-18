@@ -19,7 +19,14 @@ interface ListedItems
      * @param int<1, 100> $first
      * @throws RuntimeException the store is down
      */
-    public function page(int $first, ?string $afterId, ?string $source, ?DateTimeImmutable $since): ItemPage;
+    public function page(
+        int $first,
+        ?string $afterId,
+        ?string $source,
+        ?DateTimeImmutable $since,
+        ?DateTimeImmutable $publishedSince = null,
+        ?string $channel = null,
+    ): ItemPage;
 
     /** @throws RuntimeException the store is down */
     public function item(string $id): ?Item;

@@ -4,12 +4,27 @@
 # client id with the username, for the owner's public lists (the myanimelist source); and the owner's
 # Steam Web API key with the SteamID64, for the owner's games (the steam source).
 uses:
+  youtube:
+    scopes: [https://www.googleapis.com/auth/youtube.readonly]
+  goodreads: {}
   tmdb: {}
   imdb: {}
   myanimelist: {}
   steam: {}
   ncore: {}
 providers:
+  youtube:
+    name: YouTube
+    kind: oauth2
+    authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+    token_url: https://oauth2.googleapis.com/token
+    pkce: true
+    authorize_params: { access_type: offline, prompt: consent }
+  goodreads:
+    name: Goodreads login
+    kind: fields
+    fields:
+      - { name: cookie, label: www.goodreads.com Cookie request header value, secret: true }
   tmdb:
     name: TMDB
     kind: fields

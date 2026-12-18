@@ -49,12 +49,14 @@ final readonly class KeepWhatCame
         }
         if ($outcome instanceof IncomingExports) {
             $kept = [];
+            $changed = false;
             foreach ($outcome->exports as $export) {
+                $changed = $changed || $export->changed;
                 $file = $this->files->save(
                     sprintf(
                         'sync/%s/exports/%s-%s.csv',
                         $read->source->name->asString(),
-                        $now->format('Y-m-d-His'),
+                        $outcome->state['job'] ?? $now->format('Y-m-d-His'),
                         $export->name,
                     ),
                     $export->content,
@@ -65,7 +67,7 @@ final readonly class KeepWhatCame
             $source = $read->source->fetched($now)->remembering($outcome->state);
             $this->sources->save($source);
 
-            return new Fetched($source, [], $read->source->announcing, null, $kept);
+            return new Fetched($source, [], $read->source->announcing && $changed, null, $kept);
         }
         if ($read->source->kind === SourceKind::Tmdb) {
             $source = $read->source->fetched($now);
@@ -74,6 +76,14 @@ final readonly class KeepWhatCame
             return new Fetched($source, [], false);
         }
         $new = $this->items->keepNew($read->source, $outcome, $now);
+        if ($outcome->partial !== null) {
+            $issue = $outcome->partial;
+            $updated = $read->source->remembering($outcome->state ?? $read->source->state);
+            if ($updated->kind === SourceKind::YouTube && $issue->ownerMustAct) {
+                $updated = $updated->withSettings(false, $updated->interval, $updated->keep, null, $updated->itemLink);
+            }
+            return $this->failed($updated, new Problem($now, $issue->message, $issue->whatToDo, $issue->ownerMustAct));
+        }
         $source = $outcome->state === null
             ? $read->source->fetched($now)
             : $read->source->fetched($now)->remembering($outcome->state);
