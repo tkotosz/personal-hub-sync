@@ -59,7 +59,7 @@ final readonly class Subscriptions implements YouTube
         $state['next'] = $time + 300;
         try {
             if (($state['backoff'] ?? 0) > $time) {
-                throw new ApiFailure((int) $state['backoff'] - $time);
+                throw new ApiFailure('backoff', (int) $state['backoff'] - $time);
             }
             [$identity, $name] = $api->identity();
             if (!$source->enabled && ($state['identity'] ?? null) !== $identity) {
@@ -121,7 +121,9 @@ final readonly class Subscriptions implements YouTube
                     $audit = ($state["audit:$id"] ?? 0) <= $time - self::DAY;
                     $gap = $head !== '' && !in_array($head, $ids, true);
                     if ($audit || $gap || $head === '') {
-                        $playlist = $api->playlist($id, $gap ? $head : '', $now->modify('-7 days'));
+                        // Back to the head, or to a margin before the last check when the head is gone.
+                        $since = min($time - 7 * self::DAY, (int) ($state["checked:$id"] ?? $time) - 2 * self::DAY);
+                        $playlist = $api->playlist($id, $gap ? $head : '', $now->setTimestamp($since));
                         $ids = array_merge($playlist, $ids);
                     }
                     $pending = (string) ($state["pending:$id"] ?? '');
@@ -133,7 +135,8 @@ final readonly class Subscriptions implements YouTube
                     );
                     array_push($items, ...$videos);
                     $state["pending:$id"] = implode(',', $waiting);
-                    $state["head:$id"] = $ids[0] ?? '';
+                    // A scheduled stream is no head: once it airs it need not be where it was listed.
+                    $state["head:$id"] = array_values(array_diff($ids, $waiting))[0] ?? '';
                     $state["checked:$id"] = $time;
                     $state["due:$id"] = $time + $interval;
                     $state['next'] = min($state['next'], $time + $interval);
@@ -142,7 +145,7 @@ final readonly class Subscriptions implements YouTube
                     }
                     unset($state["failed:$id"]);
                 } catch (ApiFailure $error) {
-                    $state["failed:$id"] = 1;
+                    $state["failed:$id"] = $error->reason;
                     $state["due:$id"] = $time + $error->retry;
                     if ($error->retry >= 3600 || $error->reconnect) {
                         throw $error;
@@ -157,12 +160,13 @@ final readonly class Subscriptions implements YouTube
             $state['backoff'] = $time + $error->retry;
             $state['next'] = min($state['backoff'], $time + 300);
             $problem = new FetchProblem(
-                'YouTube check incomplete or rate limited.',
+                "YouTube check incomplete or rate limited ($error->reason).",
                 'Sync will retry automatically. Check API quota if this persists.',
             );
         }
         $state['requests'] = $api->requests();
         $incomplete = 0;
+        $failures = [];
         foreach (array_keys($state) as $key) {
             if (str_starts_with($key, 'sub:')) {
                 $id = substr($key, 4);
@@ -170,9 +174,20 @@ final readonly class Subscriptions implements YouTube
                     $incomplete++;
                 }
                 if (isset($state["failed:$id"])) {
-                    $problem ??= new FetchProblem('Incomplete YouTube uploads.', 'Failed channels will retry.');
+                    // Marks from before reasons were kept hold 1.
+                    $reason = is_string($state["failed:$id"]) ? $state["failed:$id"] : 'unknown';
+                    $failures[$reason] = ($failures[$reason] ?? 0) + 1;
                 }
             }
+        }
+        if ($failures !== []) {
+            ksort($failures);
+            $counts = implode(', ', array_map(
+                static fn (string $reason, int $count): string => "$count $reason",
+                array_keys($failures),
+                $failures,
+            ));
+            $problem ??= new FetchProblem("Incomplete YouTube uploads ($counts).", 'Failed channels will retry.');
         }
         $state['incomplete'] = $incomplete;
         return new IncomingItems($items, $state, $problem ?? null);
