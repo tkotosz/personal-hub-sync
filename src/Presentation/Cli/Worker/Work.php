@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Generator;
 use OpenTelemetry\Context\Context;
 use PDO;
+use PDOException;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use Tkotosz\CloudEventsOutbox\Amqp\AmqpPublisher;
@@ -43,8 +44,8 @@ final readonly class Work
         $failed = new FailedRounds();
         $lastRun = null;
         for ($round = 1;; ++$round) {
-            $sent = getenv('DISCOVERY_WORKER') === '1' || getenv('TMDB_WORKER') === '1'
-                || getenv('YOUTUBE_WORKER') === '1' ? 0 : $this->round($relay);
+            $answers = $this->databaseAnswers();
+            $sent = $answers ? $this->sent($relay) : null;
             if ($sent === null && $failed->oneMore()) {
                 $this->logger->error('Worker rounds failed in a row: stopping, to start again with new connections', [
                     'rounds' => $failed->inARow(),
@@ -58,7 +59,7 @@ final readonly class Work
             if ($sent !== null) {
                 $failed->none();
             }
-            if (!$input->once) {
+            if ($answers && !$input->once) {
                 $lastRun = $this->fetchesDue($lastRun);
             }
             if ($input->once || (yield from Ask::for(new Round($round, $sent ?? 0))) instanceof Stop) {
@@ -68,6 +69,45 @@ final readonly class Work
                 sleep($input->pause);
             }
         }
+    }
+
+    /**
+     * Whether the database answers, asked before a round's work. While it restarts (a platform
+     * deploy can recreate it) the look for sources due would break and be kept as a failed run, and
+     * "Something broke" would page for a restart. A round skipped counts as failed (FailedRounds):
+     * the connection stays broken in this process, so after LIMIT of them the worker starts again
+     * with a new one, the workers that send no events included.
+     */
+    private function databaseAnswers(): bool
+    {
+        $scope = Context::getRoot()->activate();
+        try {
+            $this->pdo->query('SELECT 1');
+
+            return true;
+        } catch (PDOException $exception) {
+            $this->logger->warning(
+                'Database unreachable, round skipped: {message}',
+                ['message' => $exception->getMessage()],
+            );
+
+            return false;
+        } finally {
+            $scope->detach();
+        }
+    }
+
+    /**
+     * The outbox sent, by the main worker only: the discovery, TMDB and YouTube workers just fetch.
+     *
+     * @return int|null how many events it sent; null when the round failed
+     */
+    private function sent(OutboxRelay $relay): ?int
+    {
+        $fetchesOnly = getenv('DISCOVERY_WORKER') === '1' || getenv('TMDB_WORKER') === '1'
+            || getenv('YOUTUBE_WORKER') === '1';
+
+        return $fetchesOnly ? 0 : $this->round($relay);
     }
 
     /**
