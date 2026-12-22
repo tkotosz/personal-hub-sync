@@ -7,7 +7,8 @@ namespace App\Domain;
 /**
  * What reads a source: the feed adapter (any RSS or Atom feed, set up as data; its fetches give
  * items), or a coded adapter (`imdb`: its fetches give exports, files; `myanimelist` and
- * `steam`: items, one per change of a list entry or a game. nCore gives one item per movie or series upload).
+ * `steam`: items, one per change of a list entry or a game. nCore gives one item per movie or series upload; `takeout`:
+ * exports, the Google Takeouts in the owner's Drive).
  */
 enum SourceKind: string
 {
@@ -19,12 +20,13 @@ enum SourceKind: string
     case Steam = 'steam';
     case NCore = 'ncore';
     case Tmdb = 'tmdb';
+    case Takeout = 'takeout';
     case Discovery = 'imdbdiscovery';
 
     /** Whether its fetches give exports (files) rather than items. */
     public function givesExports(): bool
     {
-        return $this === self::Imdb || $this === self::Goodreads;
+        return in_array($this, [self::Imdb, self::Goodreads, self::Takeout], true);
     }
 
     /** The connection a source of this kind needs (a provider of its connections.yaml), if any. */
@@ -39,6 +41,7 @@ enum SourceKind: string
             self::Tmdb => 'tmdb',
             self::Steam => 'steam',
             self::NCore => 'ncore',
+            self::Takeout => 'google-drive',
         };
     }
 }

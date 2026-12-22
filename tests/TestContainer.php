@@ -24,6 +24,7 @@ use App\Domain\Notices;
 use App\Domain\Source;
 use App\Domain\Sources;
 use App\Domain\Steam;
+use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
 use App\Infrastructure\InMemory\InMemoryAnnouncements;
@@ -37,6 +38,7 @@ use App\Infrastructure\InMemory\InMemoryNCore;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\InMemory\InMemorySteam;
+use App\Infrastructure\InMemory\InMemoryTakeouts;
 use App\Tests\Support\TestClock;
 use PDO;
 use Psr\Clock\ClockInterface;
@@ -82,6 +84,7 @@ final class TestContainer
         $myAnimeList = new InMemoryMyAnimeList();
         $steam = new InMemorySteam();
         $ncore = new InMemoryNCore();
+        $takeouts = new InMemoryTakeouts($clock);
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -119,6 +122,8 @@ final class TestContainer
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,
+            InMemoryTakeouts::class => $takeouts,
+            Takeouts::class => $takeouts,
             Tmdb::class => new class implements Tmdb {
                 public function refresh(): null
                 {

@@ -16,6 +16,7 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
 use App\Infrastructure\Uuid7;
@@ -73,6 +74,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(Goodreads::SOURCE_ID, 'goodreads', SourceKind::Goodreads, 30, $at);
         $this->addOne(YouTube::SOURCE_ID, 'youtube', SourceKind::YouTube, 1000, $at);
         $this->addOne(Tmdb::SOURCE_ID, 'tmdb', SourceKind::Tmdb, 1, $at);
+        $this->addOne(Takeouts::SOURCE_ID, 'takeout', SourceKind::Takeout, 30, $at);
     }
 
     /** @param non-empty-string $id */
@@ -100,7 +102,7 @@ final class InMemorySources implements Sources, ListedSources
             $keepCount,
             null,
             ItemLink::Link,
-            false,
+            $kind === SourceKind::Takeout,
             $at,
         );
     }

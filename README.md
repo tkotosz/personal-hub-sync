@@ -52,6 +52,18 @@ A source is read by an adapter of its kind. These adapters are available.
   It creates a rule that notifies once and switches itself off. Open the notification to see
   the matching item and its details link. Manage the rule in Automations.
 
+- **Google Takeout** (`takeout`, coded, off until switched on): the exports Google delivers into the
+  owner's Google Drive, for the photos service. It needs the Google Drive connection, the one files
+  uses, granted to sync too. Each fetch (daily) looks into the folder `Takeout` of My Drive. An
+  export is whole when nothing came for 6 hours and no part number is missing. Its files, one ZIP or
+  many, are moved into a new folder of the hub, `photos/imports/<day>/`, and the export is announced
+  as `sync.export.received` (`takeout` / `photos`): `path` is the folder, `fileId` its id in Google
+  Drive, `rows` how many files it has. Nothing is opened, copied or deleted. A move that was
+  interrupted goes on at the next fetch. **Everything** in `Takeout` is taken for an export of Google
+  Photos: export other Google data to somewhere else. When no export came for 70 days the owner is
+  told: Google's schedule ends after a year. The rule [Takeout to photos](examples/takeout-to-photos.json)
+  has files look at Drive, and starts the import.
+
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
 days; 30 minutes by default), and keeps its newest `keep` items (1 to 1000; 200 by default) and
