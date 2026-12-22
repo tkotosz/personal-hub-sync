@@ -6,6 +6,7 @@ namespace App\Application\FetchSource\Component;
 
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\Data\Read;
+use App\Domain\Announcements;
 use App\Domain\Exports;
 use App\Domain\FetchProblem;
 use App\Domain\Files;
@@ -23,7 +24,8 @@ use Psr\Clock\ClockInterface;
  * source is announcing). Exports: each written to the service's folder in files
  * (`sync/<source>/exports/<time>-<which>.csv`) and recorded (announced likewise), and what the
  * adapter saw remembered. A problem: kept in the status, and the owner told once a failing streak
- * when it calls for it (`SourceStatus::needsNotice()`). The store or files can be down: that throws.
+ * when it calls for it (`SourceStatus::needsNotice()`). The start of a failing streak and its end are
+ * announced to the hub. The store or files can be down: that throws.
  */
 final readonly class KeepWhatCame
 {
@@ -33,6 +35,7 @@ final readonly class KeepWhatCame
         private Exports $exports,
         private Files $files,
         private Notices $notices,
+        private Announcements $announcements,
         private ClockInterface $clock,
     ) {
     }
@@ -65,13 +68,13 @@ final readonly class KeepWhatCame
                 $kept[] = $this->exports->keep($read->source, $export, $file, $now);
             }
             $source = $read->source->fetched($now)->remembering($outcome->state);
-            $this->sources->save($source);
+            $this->worked($read->source, $source);
 
             return new Fetched($source, [], $read->source->announcing && $changed, null, $kept);
         }
         if ($read->source->kind === SourceKind::Tmdb) {
             $source = $read->source->fetched($now);
-            $this->sources->save($source);
+            $this->worked($read->source, $source);
 
             return new Fetched($source, [], false);
         }
@@ -87,14 +90,26 @@ final readonly class KeepWhatCame
         $source = $outcome->state === null
             ? $read->source->fetched($now)
             : $read->source->fetched($now)->remembering($outcome->state);
-        $this->sources->save($source);
+        $this->worked($read->source, $source);
 
         return new Fetched($source, $new, $read->source->announcing);
+    }
+
+    /** The status after a fetch that worked saved; the end of a failing streak announced. */
+    private function worked(Source $before, Source $after): void
+    {
+        if ($before->status->failingSince !== null) {
+            $this->announcements->recovered($after);
+        }
+        $this->sources->save($after);
     }
 
     private function failed(Source $source, Problem $problem): Fetched
     {
         $failed = $source->failed($problem);
+        if ($source->status->failingSince === null) {
+            $this->announcements->failed($failed, $problem);
+        }
         if ($failed->status->needsNotice()) {
             $this->notices->tell($failed, $problem);
             $failed = $failed->noticeSent($problem->at);

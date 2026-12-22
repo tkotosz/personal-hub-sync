@@ -32,6 +32,7 @@ use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresAnnouncements;
 use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
@@ -360,6 +361,31 @@ final class StoresTest extends TestCase
         ], $events[0]['data']);
     }
 
+    public function testAFailingStreaksStartAndEndAreAnnounced(): void
+    {
+        $pdo = self::postgres();
+        $telex = self::feed(new PostgresSources($pdo), 'telex', '2026-12-16T08:00:00Z');
+        $announcements = new PostgresAnnouncements($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'));
+
+        $announcements->failed($telex, new Problem(
+            new DateTimeImmutable('2026-12-17T09:00:00Z'),
+            'Gone (HTTP 404)',
+            'Change the URL.',
+        ));
+        $pdo->beginTransaction();
+        $announcements->recovered($telex);
+        self::assertTrue($pdo->inTransaction(), 'the transaction open goes on');
+        $pdo->commit();
+
+        $events = self::outbox($pdo);
+        self::assertSame(['sync.source.failed', 'sync.source.recovered'], array_column($events, 'type'));
+        self::assertSame([$telex->id, $telex->id], array_column($events, 'subject'));
+        self::assertSame([
+            ['id' => $telex->id, 'source' => 'telex', 'problem' => 'Gone (HTTP 404)', 'ownerMustAct' => false],
+            ['id' => $telex->id, 'source' => 'telex'],
+        ], array_column($events, 'data'));
+    }
+
     public function testNewItemsAreAnnouncedOnlyWhenTheSourceIsAnnouncing(): void
     {
         $pdo = self::postgres();
@@ -435,7 +461,7 @@ final class StoresTest extends TestCase
     }
 
     /**
-     * @return list<array{type: mixed, data: mixed}> the events in the outbox, oldest first
+     * @return list<array{type: mixed, subject: mixed, data: mixed}> the events in the outbox, oldest first
      * @phpstan-impure the outbox changes between calls
      */
     private static function outbox(PDO $pdo): array
@@ -446,6 +472,7 @@ final class StoresTest extends TestCase
             $decoded = json_decode(is_string($event) ? $event : '', true);
             $events[] = [
                 'type' => is_array($decoded) ? ($decoded['type'] ?? null) : null,
+                'subject' => is_array($decoded) ? ($decoded['subject'] ?? null) : null,
                 'data' => is_array($decoded) ? ($decoded['data'] ?? null) : null,
             ];
         }

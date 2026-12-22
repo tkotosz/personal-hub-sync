@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Announcements;
 use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
@@ -30,6 +31,7 @@ use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresAnnouncements;
 use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
@@ -103,6 +105,7 @@ return [
     Exports::class => PostgresExports::class,
     ListedExports::class => PostgresExports::class,
     Notices::class => PostgresNotices::class,
+    Announcements::class => PostgresAnnouncements::class,
     Files::class => static fn (Container $c): Files => new HttpFiles(
         HttpClient::create(),
         $required($c, 'SERVICE_TOKEN'),
