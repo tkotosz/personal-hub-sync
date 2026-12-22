@@ -96,6 +96,10 @@ every item its feed still lists (one dropped while still listed would come back 
 "export": "ratings" | "watchlist", "fileId", "path", "rows", "receivedAt" }`. A rule moves the
 file on (`files_move`) and runs media's import on it.
 
+`sync.source.failed` when a source starts to fail, the subject the source's id: `{ "id", "source",
+"problem", "ownerMustAct" }`; `sync.source.recovered` when a fetch works again: `{ "id", "source" }`.
+The failed fetches between the two are not announced.
+
 `fields` are the source's own, each a list of texts; a feed's are `author`, `category` and
 `summary` (text without markup, at most 500 characters), each present only when the feed gives
 it. A rule picks a source's items with `source equals telex`. The service consumes no events.

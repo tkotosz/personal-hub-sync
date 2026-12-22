@@ -18,6 +18,7 @@ use App\Domain\NotAFeed;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceNotFound;
+use App\Infrastructure\InMemory\InMemoryAnnouncements;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryNotices;
@@ -42,6 +43,7 @@ final class SourcesContext implements Context
         private readonly InMemoryItems $items,
         private readonly InMemoryFeeds $feeds,
         private readonly InMemoryNotices $notices,
+        private readonly InMemoryAnnouncements $announcements,
         private readonly TestClock $clock,
         private readonly LastResult $lastResult,
     ) {
@@ -69,6 +71,12 @@ final class SourcesContext implements Context
     public function theOwnerWasToldNothing(): void
     {
         Assert::same($this->notices->told, []);
+    }
+
+    #[Then('the hub is told :announcements')]
+    public function theHubIsTold(string $announcements): void
+    {
+        Assert::same(implode(', ', $this->announcements->made), $announcements);
     }
 
     #[Then('it is refused: :name is no feed')]

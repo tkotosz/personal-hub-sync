@@ -7,6 +7,7 @@ namespace App\Tests;
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\Announcements;
 use App\Domain\Calendar;
 use App\Domain\Discovery;
 use App\Domain\Exports;
@@ -25,6 +26,7 @@ use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
+use App\Infrastructure\InMemory\InMemoryAnnouncements;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -76,6 +78,7 @@ final class TestContainer
         $files = new InMemoryFiles();
         $imdb = new InMemoryImdb();
         $notices = new InMemoryNotices();
+        $announcements = new InMemoryAnnouncements();
         $myAnimeList = new InMemoryMyAnimeList();
         $steam = new InMemorySteam();
         $ncore = new InMemoryNCore();
@@ -109,6 +112,8 @@ final class TestContainer
                 }
             },
             InMemoryNotices::class => $notices,
+            InMemoryAnnouncements::class => $announcements,
+            Announcements::class => $announcements,
             InMemoryMyAnimeList::class => $myAnimeList,
             MyAnimeList::class => $myAnimeList,
             InMemorySteam::class => $steam,

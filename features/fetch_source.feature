@@ -11,6 +11,8 @@ Feature: Fetch a source
       lists: one dropped while still listed would come back as new.
     - A fetch that fails keeps the problem in the source's status, with what to do about it, and
       keeps nothing. The next fetch that works ends the failing; the last problem stays readable.
+    - A source that starts to fail is announced to the hub, and so is its working again; the failed
+      fetches between are not.
     - A feed that keeps failing for a day is told to the owner (a push), once for the whole failing
       streak; a site down for an hour is not.
 
@@ -61,6 +63,13 @@ Feature: Fetch a source
     Then the source "telex" is failing since its last fetch
     And its last problem says "The feed is not at this address any more (HTTP 404)"
     And no item of "telex" is kept
+    And the hub is told "telex failed"
+
+  Scenario: A fetch that fails again is not announced again
+    Given the feed of "telex" is gone
+    And the source "telex" was fetched
+    When the source "telex" is fetched
+    Then the hub is told "telex failed"
 
   Scenario: A fetch that works ends the failing
     Given the feed of "telex" is gone
@@ -69,6 +78,13 @@ Feature: Fetch a source
     When the source "telex" is fetched
     Then the source "telex" is not failing
     And its last problem says "The feed is not at this address any more (HTTP 404)"
+    And the hub is told "telex failed, telex recovered"
+
+  Scenario: Fetches that work say nothing of the source
+    Given the feed of "telex" lists "A"
+    And the source "telex" was fetched
+    When the source "telex" is fetched
+    Then the hub is told ""
 
   Scenario: A feed failing for a day is told to the owner once
     Given the feed of "telex" is gone
