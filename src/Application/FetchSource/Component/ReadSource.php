@@ -19,7 +19,8 @@ use RuntimeException;
 
 /**
  * The source read by what reads its kind: a feed by the feed reader, IMDb by `ReadImdb`,
- * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads.
+ * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads,
+ * Takeouts by `ReadTakeout`.
  */
 final readonly class ReadSource
 {
@@ -33,6 +34,7 @@ final readonly class ReadSource
         private NCore $ncore,
         private Discovery $discovery,
         private Tmdb $tmdb,
+        private ReadTakeout $takeout,
     ) {
     }
 
@@ -52,6 +54,7 @@ final readonly class ReadSource
             SourceKind::Tmdb => $this->tmdb->refresh() ?? new IncomingItems([]),
             SourceKind::Discovery => $this->discovery->scan($source),
             SourceKind::NCore => $this->ncore->latest(),
+            SourceKind::Takeout => ($this->takeout)($source),
         });
     }
 }

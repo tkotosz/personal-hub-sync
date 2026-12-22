@@ -22,8 +22,9 @@ use Psr\Clock\ClockInterface;
 /**
  * What came kept and the source's status saved. Items: the new ones kept (announced when the
  * source is announcing). Exports: each written to the service's folder in files
- * (`sync/<source>/exports/<time>-<which>.csv`) and recorded (announced likewise), and what the
- * adapter saw remembered. A problem: kept in the status, and the owner told once a failing streak
+ * (`sync/<source>/exports/<time>-<which>.csv`), unless it is there already, and recorded
+ * (announced likewise), and what the adapter saw remembered. A problem: kept in the status, and
+ * the owner told once a failing streak
  * when it calls for it (`SourceStatus::needsNotice()`). The start of a failing streak and its end are
  * announced to the hub. The store or files can be down: that throws.
  */
@@ -55,7 +56,7 @@ final readonly class KeepWhatCame
             $changed = false;
             foreach ($outcome->exports as $export) {
                 $changed = $changed || $export->changed;
-                $file = $this->files->save(
+                $file = $export->file ?? $this->files->save(
                     sprintf(
                         'sync/%s/exports/%s-%s.csv',
                         $read->source->name->asString(),

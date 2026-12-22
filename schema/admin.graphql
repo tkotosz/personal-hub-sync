@@ -17,6 +17,8 @@ enum SyncSourceKind {
   STEAM
   "Movie and series releases from nCore. Requires the ncore connection."
   NCORE
+  "The Google Takeouts in the owner's Google Drive (coded; needs the Google Drive connection): each is an export, moved into the hub's photos/imports/."
+  TAKEOUT
   TMDB
   IMDBDISCOVERY
   YOUTUBE

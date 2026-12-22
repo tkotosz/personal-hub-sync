@@ -1,0 +1,11 @@
+{
+  "trigger": { "event": "sync.export.received" },
+  "steps": [
+    { "check": [ { "value": "{{ trigger.data.source }}", "equals": "takeout" } ] },
+    { "id": "look", "call": "files_check_drive", "inputs": {} },
+    { "id": "import", "call": "photos_import", "inputs": {
+      "directory": "{{ trigger.data.path }}",
+      "deletesTakeout": true
+    } }
+  ]
+}

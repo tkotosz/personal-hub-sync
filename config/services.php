@@ -18,6 +18,7 @@ use App\Domain\NCore;
 use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
+use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
 use App\Infrastructure\Events\CorrelationIdExtension;
@@ -38,6 +39,7 @@ use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
 use App\Infrastructure\Steam\HttpSteam;
+use App\Infrastructure\Takeout\DriveTakeouts;
 use App\Infrastructure\Tmdb\PostgresTmdb;
 use App\Infrastructure\Tmdb\TmdbClient;
 use App\Infrastructure\YouTube\Subscriptions;
@@ -183,6 +185,17 @@ return [
     // the owner's Steam games, with the key and SteamID64 of the steam connection (the key in the
     // URL's query: a client without a logger)
     Steam::class => static fn (Container $c): Steam => new HttpSteam(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
+    ),
+
+    // the Google Takeouts in the owner's Google Drive, with the google-drive connection
+    Takeouts::class => static fn (Container $c): Takeouts => new DriveTakeouts(
         HttpClient::create(),
         new Connections(
             HttpClient::create(),
