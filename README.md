@@ -116,33 +116,42 @@ Besides: `GET /health`, `GET /metrics` (Prometheus text, `sync_…`), `GET /mcp-
 logs as JSON lines, traces through OpenTelemetry, failed runs kept to replay (below); migrations
 (`migrations/*.sql`) in the `-migrate` container.
 
-## Running it
-
-personal-hub runs beside it (`../personal-hub`, `make up` there):
+## Working on it
 
 ```sh
-make up        # .env.docker with its database and broker user (bin/add-service), build, start, compose the schemas
-make test      # Behat and PHPUnit in a container (the contract tests on the service's own database)
+make test      # Behat and PHPUnit, with a PostgreSQL of their own
 make lint      # PHPStan (level max, the layers) and PHPCS
-make down
 ```
 
-In personal-hub, `make contract-verify` checks it with the other services.
+They need only Docker. To run a checkout on a local personal-hub: `make dev service=sync` there; its
+`make contract-verify` checks the service with the others.
 
-## Deploying
+## The image
 
-Every push to main builds its image on Docker Hub (`tkotosz/personal-hub-sync:<commit>`,
-`.github/workflows/image.yml`, needs the repository secret `DOCKERHUB_TOKEN`). `make deploy` puts
-main's latest commit on the server (`bin/deploy`): it waits for that image, gives the service its
-database, broker user and service token on the first deploy, checks the schema against the live
-APIs, then starts it in `/opt/services/sync` and composes the gateways' schemas. The feeds are
-added afterwards, on the Sources screen or with `sync_add_feed`.
+`tkotosz/personal-hub-sync:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`, `/mcp-tools/admin.graphql`, `/connections.yaml`, `/health`, `/metrics`.
+
+| Setting | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
+| `MESSAGE_BROKER_URL` | RabbitMQ with the events exchange, `amqp://user:password@host:5672/%2f` |
+| `SERVICE_TOKEN` | Its identity towards connections and files |
+| `CONNECTIONS_URL` | The hub's connections, `http://connections:8080` |
+| `FILES_URL` | The hub's files, `http://files:8080` |
+| `DISCOVERY_WORKER`, `TMDB_WORKER`, `YOUTUBE_WORKER` | `1` makes a worker do only that kind of source |
+| `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+
+| Command | When |
+|---|---|
+| (the image's own) | The HTTP server |
+| `vendor/bin/turnout db:migrate` | Once before each new version starts |
+| `vendor/bin/turnout worker:run` | Always running: sends the events, fetches the sources due; besides, once with each of the three settings above |
+
+It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `sync-traces` on the hub.
 
 ## Failed runs
 
 A run where a step threw (a request, a command, a use case run from a resolver or the worker's
-schedule) is kept as a file in `var/traces/`, on the volume `sync-traces` (`compose.yaml`;
-it lasts across deploys, in `/opt/services/<service>` on the server too). Only the failed runs,
+schedule) is kept as a file in `var/traces/`, on the volume `sync-traces` (it lasts across versions). Only the failed runs,
 without values (requests and data may be personal): what ran, on which rail, how long, and what
 threw where. At most 200 a pipeline, the oldest removed first. The tests keep none.
 
@@ -150,17 +159,15 @@ The log line of a step that threw names its run (`runId` beside `traceId`);
 so does its span in the monitoring (`turnout.run_id`). The run's file is
 `var/traces/<pipeline>/<runId>.json`, its pipeline's document in `var/traces/_pipelines/`.
 
-To replay one, copy the pipeline's folder and `_pipelines/` from the server (personal-hub's
-`bin/run-fetch <service> <run id>` copies them into its `var/runs/<service>/`), then, here, on
-the host:
+To replay one, copy the pipeline's folder and `_pipelines/` from where it runs (personal-hub's
+`bin/run-fetch sync <run id>` does, and prints the folder), then, here, on the host:
 
 ```sh
-vendor/bin/turnout view --traces ../personal-hub/var/runs/<service>   # on boards, in the browser
-vendor/bin/turnout run <run id> --traces ../personal-hub/var/runs/<service>   # as text
+vendor/bin/turnout view --traces <that folder>   # on boards, in the browser
+vendor/bin/turnout run <run id> --traces <that folder>   # as text
 ```
 
-Locally (`make up`) the runs stay in the local volume: `docker compose --env-file .env.docker exec
-sync vendor/bin/turnout runs --failed`.
+In a running container: `vendor/bin/turnout runs --failed`.
 
 ## Layout and tests
 
