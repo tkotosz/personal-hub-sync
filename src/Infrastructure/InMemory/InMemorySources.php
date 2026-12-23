@@ -14,6 +14,7 @@ use App\Domain\FetchInterval;
 use App\Domain\Goodreads;
 use App\Domain\ItemLink;
 use App\Domain\KeepCount;
+use App\Domain\MangaStore;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
@@ -83,6 +84,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(AnimeStore::SOURCE_ID, 'anime', SourceKind::Anime, 200, $at);
         $this->addOne(WaitedMovies::SOURCE_ID, 'movies', SourceKind::Movies, 200, $at);
         $this->addOne(Teletal::SOURCE_ID, 'teletal', SourceKind::Teletal, 200, $at);
+        $this->addOne(MangaStore::SOURCE_ID, 'manga', SourceKind::Manga, 200, $at);
     }
 
     /** @param non-empty-string $id */
@@ -93,7 +95,7 @@ final class InMemorySources implements Sources, ListedSources
             SourceKind::NCore => 900,
             SourceKind::YouTube => 7200,
             SourceKind::HuCinema => 43200,
-            SourceKind::MyAnimeList, SourceKind::Anime, SourceKind::Movies => 3600,
+            SourceKind::MyAnimeList, SourceKind::Anime, SourceKind::Movies, SourceKind::Manga => 3600,
             default => 86400,
         });
         $keepCount = KeepCount::from($keep);

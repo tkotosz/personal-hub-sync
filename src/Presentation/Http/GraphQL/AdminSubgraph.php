@@ -9,6 +9,10 @@ use App\Application\AddFeed\Data\NewFeed;
 use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\ChooseMangaSeries\ChooseMangaSeries;
+use App\Application\ChooseMangaSeries\Data\MangaSeriesChoice;
+use App\Application\ChooseMangaSeries\Error\MangaNotFound;
+use App\Application\ChooseMangaSeries\Error\SeriesNotOffered;
 use App\Application\ChooseReleaseName\ChooseReleaseName;
 use App\Application\ChooseReleaseName\Data\ReleaseNameChoice;
 use App\Application\ChooseReleaseName\Error\AnimeNotFound;
@@ -20,6 +24,8 @@ use App\Application\ListExports\Data\ExportsQuery;
 use App\Application\ListExports\ListExports;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
+use App\Application\ListManga\Data\MangaQuery;
+use App\Application\ListManga\ListManga;
 use App\Application\ListReleases\ListReleases;
 use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
@@ -50,6 +56,8 @@ use App\Domain\InvalidSourceName;
 use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
+use App\Domain\Manga;
+use App\Domain\MangaSeries;
 use App\Domain\MovieName;
 use App\Domain\MyAnimeList;
 use App\Domain\NotAFeed;
@@ -105,6 +113,7 @@ final class AdminSubgraph
                 'Query.syncUpcomingAnime' => fn (mixed $root, array $args): array => $this->upcomingAnime($args),
                 'Query.syncUnmatchedAnime' => fn (): array => $this->unmatchedAnime(),
                 'Query.syncWaitedMovies' => fn (): array => $this->waitedMovies(),
+                'Query.syncManga' => fn (): array => $this->manga(),
                 'Query.syncTeletalWeeks' => fn (): array => $this->teletalWeeks(),
                 'Query.syncTeletalMenu' => fn (mixed $root, array $args): ?array => $this->teletalMenu(
                     self::string($args, 'week'),
@@ -122,6 +131,9 @@ final class AdminSubgraph
                 ),
                 'Mutation.deleteSyncFeed' => fn (mixed $root, array $args): array => $this->delete(self::id($args)),
                 'Mutation.chooseSyncReleaseName' => fn (mixed $root, array $args): array => $this->chooseName(
+                    self::input($args),
+                ),
+                'Mutation.chooseSyncMangaSeries' => fn (mixed $root, array $args): array => $this->chooseSeries(
                     self::input($args),
                 ),
                 'Mutation.fetchSyncSource' => fn (mixed $root, array $args): array => $this->fetch(self::id($args)),
@@ -234,6 +246,72 @@ final class AdminSubgraph
             ], array_reverse($movie->trailers->trailers)),
             'url' => $movie->url(),
         ], $waited->movies);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function manga(): array
+    {
+        $reading = $this->pipelines->run(ListManga::class, new MangaQuery());
+
+        return $reading instanceof BrokenPipe
+            ? throw new RuntimeException('The manga could not be read', 0, $reading->exception)
+            : array_map(self::mangaFields(...), $reading->manga);
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function chooseSeries(array $input): array
+    {
+        $chosen = $this->pipelines->run(ChooseMangaSeries::class, new MangaSeriesChoice(
+            (int) self::string($input, 'malId'),
+            (int) self::string($input, 'seriesId'),
+        ));
+
+        return match (true) {
+            $chosen instanceof Manga => ['manga' => self::mangaFields($chosen), 'userErrors' => []],
+            $chosen instanceof MangaNotFound => ['manga' => null, 'userErrors' => [[
+                'code' => 'NOT_FOUND', 'path' => ['input', 'malId'], 'message' => 'You are not reading such a manga.',
+            ]]],
+            $chosen instanceof SeriesNotOffered => ['manga' => null, 'userErrors' => [[
+                'code' => 'NOT_FOUND', 'path' => ['input', 'seriesId'],
+                'message' => 'This is not one of those to choose from.',
+            ]]],
+            $chosen instanceof BrokenPipe => throw new RuntimeException(
+                'The choice could not be kept',
+                0,
+                $chosen->exception,
+            ),
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private static function mangaFields(Manga $manga): array
+    {
+        $series = static fn (MangaSeries $series): array => [
+            'id' => (string) $series->id,
+            'title' => $series->title,
+            'type' => $series->type,
+            'year' => $series->year,
+            'url' => $series->url,
+        ];
+
+        return [
+            'malId' => (string) $manga->id,
+            'title' => $manga->shownTitle(),
+            'originalTitle' => $manga->title,
+            'chaptersRead' => $manga->chaptersRead,
+            'url' => $manga->url(),
+            'series' => $manga->series === null ? null : $series($manga->series),
+            'latestRelease' => $manga->latest === null ? null : [
+                'chapter' => $manga->latest->chapter,
+                'groups' => $manga->latest->groups,
+                'addedAt' => self::time($manga->latest->at),
+            ],
+            'candidates' => array_map($series, $manga->candidates),
+            'searchedAt' => $manga->searchedAt === null ? null : self::time($manga->searchedAt),
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -563,7 +641,7 @@ final class AdminSubgraph
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
                 [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema, SourceKind::Anime,
-                    SourceKind::Movies, SourceKind::Teletal],
+                    SourceKind::Movies, SourceKind::Manga, SourceKind::Teletal],
                 true,
             ))
         ) {

@@ -9,6 +9,10 @@ use App\Application\AddFeed\Data\NewFeed;
 use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\ChooseMangaSeries\ChooseMangaSeries;
+use App\Application\ChooseMangaSeries\Data\MangaSeriesChoice;
+use App\Application\ChooseMangaSeries\Error\MangaNotFound;
+use App\Application\ChooseMangaSeries\Error\SeriesNotOffered;
 use App\Application\ChooseReleaseName\ChooseReleaseName;
 use App\Application\ChooseReleaseName\Data\ReleaseNameChoice;
 use App\Application\ChooseReleaseName\Error\AnimeNotFound;
@@ -22,6 +26,8 @@ use App\Application\ListExports\ReadModel\ExportPage;
 use App\Application\ListItems\Data\ItemsQuery;
 use App\Application\ListItems\ListItems;
 use App\Application\ListItems\ReadModel\ItemPage;
+use App\Application\ListManga\Data\MangaBeingRead;
+use App\Application\ListManga\ListManga;
 use App\Application\ListReleases\ListReleases;
 use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
@@ -59,6 +65,9 @@ use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
 use App\Domain\KeepCount;
+use App\Domain\Manga;
+use App\Domain\MangaRelease;
+use App\Domain\MangaSeries;
 use App\Domain\MovieName;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
@@ -280,6 +289,84 @@ final class AdminGraphQLEndpointTest extends TestCase
                     'url' => 'https://www.youtube.com/watch?v=made-up-001'],
             ],
         ]]]], Responses::json($answer));
+    }
+
+    public function testTheMangaBeingReadComeWithWhatWasFound(): void
+    {
+        $answer = self::send(self::query('{ syncManga { malId title originalTitle chaptersRead url'
+            . ' series { id title type year url } latestRelease { chapter groups addedAt }'
+            . ' candidates { id } searchedAt } }'), [
+            ListManga::class => StandIn::giving(new MangaBeingRead([self::manga()])),
+        ]);
+
+        self::assertSame(['data' => ['syncManga' => [[
+            'malId' => '7', 'title' => 'Iron Garden', 'originalTitle' => 'Tetsu no Niwa', 'chaptersRead' => 40,
+            'url' => 'https://myanimelist.net/manga/7',
+            'series' => ['id' => '32357730076', 'title' => 'Iron Garden', 'type' => 'Manhwa', 'year' => 2022,
+                'url' => 'https://www.mangaupdates.com/a'],
+            'latestRelease' => ['chapter' => '53b', 'groups' => ['Example Scans'],
+                'addedAt' => '2026-12-22T10:00:00.000Z'],
+            'candidates' => [], 'searchedAt' => '2026-12-20T10:00:00.000Z',
+        ]]]], Responses::json($answer));
+    }
+
+    /** @return iterable<string, array{Manga|MangaNotFound|SeriesNotOffered, ?array{malId: string}, list<mixed>}> */
+    public static function seriesChoices(): iterable
+    {
+        yield 'kept' => [self::manga(), ['malId' => '7'], []];
+        yield 'no such manga' => [new MangaNotFound(7), null, [['code' => 'NOT_FOUND', 'path' => ['input', 'malId']]]];
+        yield 'not offered' => [
+            new SeriesNotOffered(32357730076),
+            null,
+            [['code' => 'NOT_FOUND', 'path' => ['input', 'seriesId']]],
+        ];
+    }
+
+    /**
+     * @param ?array{malId: string} $manga
+     * @param list<mixed> $errors
+     */
+    #[DataProvider('seriesChoices')]
+    public function testASeriesIsChosen(
+        Manga|MangaNotFound|SeriesNotOffered $result,
+        ?array $manga,
+        array $errors,
+    ): void {
+        $choose = StandIn::giving($result);
+        $answer = self::send(self::query('mutation { chooseSyncMangaSeries('
+            . 'input: {malId: "7", seriesId: "32357730076"}) { manga { malId } userErrors { code path } } }'), [
+            ChooseMangaSeries::class => $choose,
+        ]);
+
+        self::assertEquals(new MangaSeriesChoice(7, 32357730076), $choose->received());
+        self::assertSame(
+            ['data' => ['chooseSyncMangaSeries' => ['manga' => $manga, 'userErrors' => $errors]]],
+            Responses::json($answer),
+        );
+    }
+
+    private static function manga(): Manga
+    {
+        return new Manga(
+            7,
+            'Tetsu no Niwa',
+            'Iron Garden',
+            ['Tetsu no Niwa', 'Iron Garden'],
+            'manhwa',
+            2022,
+            40,
+            new MangaSeries(
+                32357730076,
+                'Iron Garden',
+                'Iron Garden',
+                'Manhwa',
+                2022,
+                'https://www.mangaupdates.com/a',
+            ),
+            [],
+            new DateTimeImmutable('2026-12-20T10:00:00Z'),
+            new MangaRelease(9, '53b', ['Example Scans'], new DateTimeImmutable('2026-12-22T10:00:00Z')),
+        );
     }
 
     /** @return iterable<string, array{Anime|AnimeNotFound|ReleaseNameNotSeen, ?array{malId: string}, list<mixed>}> */

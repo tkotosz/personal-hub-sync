@@ -17,6 +17,8 @@ use App\Domain\Files;
 use App\Domain\Goodreads;
 use App\Domain\Imdb;
 use App\Domain\Items;
+use App\Domain\MangaStore;
+use App\Domain\MangaUpdates;
 use App\Domain\MovieTitles;
 use App\Domain\MovieTrailers;
 use App\Domain\MovieUploads;
@@ -42,6 +44,7 @@ use App\Infrastructure\Goodreads\HttpGoodreads;
 use App\Infrastructure\Goodreads\Library;
 use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\Imdb\TitleBasics;
+use App\Infrastructure\MangaUpdates\HttpMangaUpdates;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresAnimeStore;
@@ -51,6 +54,7 @@ use App\Infrastructure\Postgres\PostgresCinemaFilms;
 use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
+use App\Infrastructure\Postgres\PostgresMangaStore;
 use App\Infrastructure\Postgres\PostgresMovieUploads;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
@@ -258,6 +262,14 @@ return [
     // the anime read with them, and the uploads they are looked for in: the items of the source nyaa
     AnimeStore::class => PostgresAnimeStore::class,
     AnimeUploads::class => PostgresAnimeUploads::class,
+    // the manga being read, read with them, and their chapters on MangaUpdates (no account)
+    MangaStore::class => PostgresMangaStore::class,
+    MangaUpdates::class => static fn (): MangaUpdates => new HttpMangaUpdates(
+        HttpClient::create(),
+        static function (int $seconds): void {
+            sleep($seconds);
+        },
+    ),
     // the movies on the owner's IMDb watchlist, their titles and trailers on TMDB (the token in a header:
     // a client without a logger), and the uploads they are looked for in: the items of the source ncore
     WaitedMovies::class => PostgresWaitedMovies::class,

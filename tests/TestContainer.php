@@ -22,6 +22,8 @@ use App\Domain\Imdb;
 use App\Domain\IncomingExports;
 use App\Domain\IncomingItems;
 use App\Domain\Items;
+use App\Domain\MangaStore;
+use App\Domain\MangaUpdates;
 use App\Domain\MovieTitles;
 use App\Domain\MovieTrailers;
 use App\Domain\MovieUploads;
@@ -47,6 +49,8 @@ use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemoryMangaStore;
+use App\Infrastructure\InMemory\InMemoryMangaUpdates;
 use App\Infrastructure\InMemory\InMemoryMovieTitles;
 use App\Infrastructure\InMemory\InMemoryMovieTrailers;
 use App\Infrastructure\InMemory\InMemoryMovieUploads;
@@ -102,6 +106,7 @@ final class TestContainer
         $notices = new InMemoryNotices();
         $announcements = new InMemoryAnnouncements();
         $myAnimeList = new InMemoryMyAnimeList();
+        $mangaUpdates = new InMemoryMangaUpdates();
         $movieTitles = new InMemoryMovieTitles();
         $movieTrailers = new InMemoryMovieTrailers();
         $steam = new InMemorySteam();
@@ -146,6 +151,9 @@ final class TestContainer
             MyAnimeList::class => $myAnimeList,
             AnimeStore::class => new InMemoryAnimeStore(),
             AnimeUploads::class => new InMemoryAnimeUploads($items),
+            MangaStore::class => new InMemoryMangaStore(),
+            InMemoryMangaUpdates::class => $mangaUpdates,
+            MangaUpdates::class => $mangaUpdates,
             WaitedMovies::class => new InMemoryWaitedMovies(),
             MovieUploads::class => new InMemoryMovieUploads($items),
             InMemoryMovieTitles::class => $movieTitles,

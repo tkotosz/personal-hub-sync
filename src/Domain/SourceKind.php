@@ -11,7 +11,7 @@ namespace App\Domain;
  * exports, the Google Takeouts in the owner's Drive; `hucinema`: items, one per change of the Hungarian cinema
  * calendar; `anime`: items, the releases of the owner's anime among what `nyaa` brought in; `movies`: items, the
  * openings and the first uploads of the movies on the owner's IMDb watchlist; `teletal`: items, the weeks Teletál has
- * published a menu for).
+ * published a menu for; `manga`: items, the new chapters of the manga being read).
  */
 enum SourceKind: string
 {
@@ -27,6 +27,7 @@ enum SourceKind: string
     case HuCinema = 'hucinema';
     case Anime = 'anime';
     case Movies = 'movies';
+    case Manga = 'manga';
     case Teletal = 'teletal';
     case Discovery = 'imdbdiscovery';
 
@@ -41,7 +42,7 @@ enum SourceKind: string
     {
         return match ($this) {
             self::YouTube => 'youtube',
-            self::Feed, self::Discovery, self::HuCinema, self::Anime, self::Teletal => null,
+            self::Feed, self::Discovery, self::HuCinema, self::Anime, self::Manga, self::Teletal => null,
             self::Goodreads => 'goodreads',
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',

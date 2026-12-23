@@ -26,6 +26,8 @@ enum SyncSourceKind {
   ANIME
   "The movies on the owner's IMDb watchlist (coded; their titles need the TMDB connection), found in the Hungarian cinema calendar and among what the source ncore brought in: each opening, 7 days before and on the day, and the first upload in Hungarian HD."
   MOVIES
+  "The manga the owner is reading on MyAnimeList (coded; no connection), looked for on MangaUpdates: every new chapter in English."
+  MANGA
   "The weekly menus of Teletál, a meal delivery (coded; no connection): this week's and the next four, each an item once it is published."
   TELETAL
   IMDBDISCOVERY
@@ -323,6 +325,52 @@ type SyncWaitedMovie {
   "Its page on IMDb."
   url: String!
 }
+type SyncManga {
+  "MyAnimeList's number."
+  malId: ID!
+  "The English title where there is one."
+  title: String!
+  originalTitle: String!
+  "How many chapters the owner has read, as MyAnimeList has it. MangaUpdates may count them differently."
+  chaptersRead: Int!
+  "Its page on MyAnimeList."
+  url: String!
+  "Which one it is on MangaUpdates; null when it was not found, or not surely: then nothing is told of it."
+  series: SyncMangaSeries
+  "The release with the highest chapter; null when none is known yet."
+  latestRelease: SyncMangaRelease
+  "What was found by its titles when none of it was surely this manga: chooseSyncMangaSeries says which one it is."
+  candidates: [SyncMangaSeries!]!
+  "When it was last searched for; null when it was not yet. Searched again a week later while it is not found."
+  searchedAt: DateTime
+}
+"A manga or novel on MangaUpdates."
+type SyncMangaSeries {
+  id: ID!
+  title: String!
+  "Manga, Manhwa, Manhua, Novel, ..."
+  type: String!
+  year: Int
+  "Its page on MangaUpdates."
+  url: String!
+}
+type SyncMangaRelease {
+  "As MangaUpdates has it: 199, 107-108, 53b."
+  chapter: String!
+  "Who released it."
+  groups: [String!]!
+  "When it was put on MangaUpdates."
+  addedAt: DateTime!
+}
+input ChooseSyncMangaSeriesInput {
+  malId: ID!
+  "One of the manga's candidates."
+  seriesId: ID!
+}
+type SyncMangaPayload {
+  manga: SyncManga
+  userErrors: [UserError!]!
+}
 type SyncTeletalWeeks {
   "The weeks with a menu, the first one first: this one and the later ones."
   weeks: [SyncTeletalWeek!]!
@@ -412,6 +460,8 @@ type Query {
   syncTeletalDetails(week: String!, day: Int!, code: String!): SyncTeletalDetails
   "The movies waited for: those on the owner's IMDb watchlist, by title."
   syncWaitedMovies: [SyncWaitedMovie!]!
+  "The manga the owner is reading, by title."
+  syncManga: [SyncManga!]!
   "Anime that start between two days (inclusive, YYYY-MM-DD), the first ones first; one known to the month only comes after that month's days. As far as MyAnimeList's next season goes, planned ones as far as they have a date."
   syncUpcomingAnime(from: String!, through: String!, list: SyncAnimeList, first: Int = 20, after: String): SyncAnimeConnection!
   syncUnmatchedAnime: SyncUnmatchedAnime!
@@ -438,7 +488,9 @@ type Mutation {
   deleteSyncFeed(id: ID!): SyncSourcePayload!
   "Says under which name an anime is uploaded, when it is not found by its titles; the next fetch of the source anime uses it."
   chooseSyncReleaseName(input: ChooseSyncReleaseNameInput!): SyncAnimePayload!
-  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule, Teletál's menus and the sources anime and movies are queued."
+  "Says which series on MangaUpdates a manga is, when it is not found surely; the next fetch of the source manga uses it."
+  chooseSyncMangaSeries(input: ChooseSyncMangaSeriesInput!): SyncMangaPayload!
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule, Teletál's menus and the sources anime, movies and manga are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

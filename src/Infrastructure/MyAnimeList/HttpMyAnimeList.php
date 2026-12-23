@@ -10,6 +10,7 @@ use App\Domain\AnimeSeason;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
+use App\Domain\Manga;
 use App\Domain\MyAnimeList;
 use App\Domain\MyAnimeListList;
 use DateTimeZone;
@@ -27,8 +28,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * `/mangalist`), with the app's client id in `X-MAL-CLIENT-ID` (the connection `myanimelist`
  * granted to sync: `client_id`, `username`; kept in memory only). Sorted by the list's last change,
  * newest first, a page of 1000 at a time, read until an entry changed before `since`. Also the anime of
- * one place of the list, and those of a season (`/anime/season/<year>/<season>`), with their dates. Give it an
- * HTTP client without a logger: the client id is in the headers.
+ * one place of the list, the manga being read, and those of a season (`/anime/season/<year>/<season>`), with their
+ * dates. Give it an HTTP client without a logger: the client id is in the headers.
  */
 final readonly class HttpMyAnimeList implements MyAnimeList
 {
@@ -95,6 +96,28 @@ final readonly class HttpMyAnimeList implements MyAnimeList
         );
     }
 
+    public function reading(): array|FetchProblem
+    {
+        $account = $this->account();
+        if ($account instanceof FetchProblem) {
+            return $account;
+        }
+        $entries = $this->entries(
+            '/users/' . rawurlencode($account[1]) . '/mangalist?' . http_build_query([
+                'status' => 'reading',
+                'fields' => 'list_status,alternative_titles,media_type,start_date',
+                'limit' => 1000,
+                'nsfw' => 'true',
+            ]),
+            $account[0],
+            'manga list',
+        );
+
+        return $entries instanceof FetchProblem
+            ? $entries
+            : array_values(array_filter(array_map(self::manga(...), $entries)));
+    }
+
     public function season(AnimeSeason $season): array|FetchProblem
     {
         $account = $this->account();
@@ -139,7 +162,18 @@ final readonly class HttpMyAnimeList implements MyAnimeList
         string $what,
         ?AnimeListStatus $status = null,
     ): array|FetchProblem {
-        $anime = [];
+        $entries = $this->entries($path, $clientId, $what);
+
+        return $entries instanceof FetchProblem ? $entries : array_values(array_filter(array_map(
+            static fn (array $entry): ?Anime => self::title($entry, $status),
+            $entries,
+        )));
+    }
+
+    /** @return list<array<array-key, mixed>>|FetchProblem every page of the titles at this path */
+    private function entries(string $path, string $clientId, string $what): array|FetchProblem
+    {
+        $entries = [];
         $url = self::API . $path;
         for ($page = 0; $page < self::PAGES && $url !== null; ++$page) {
             $answer = $this->get($url, $clientId, $what);
@@ -147,15 +181,33 @@ final readonly class HttpMyAnimeList implements MyAnimeList
                 return $answer;
             }
             foreach (is_array($answer['data'] ?? null) ? $answer['data'] : [] as $entry) {
-                $one = is_array($entry) ? self::title($entry, $status) : null;
-                if ($one !== null) {
-                    $anime[] = $one;
+                if (is_array($entry)) {
+                    $entries[] = $entry;
                 }
             }
             $url = self::nextPage($answer);
         }
 
-        return $anime;
+        return $entries;
+    }
+
+    /** @param array<array-key, mixed> $entry */
+    private static function manga(array $entry): ?Manga
+    {
+        // a manga has the same titles and dates as an anime; what an anime counts, it does not have
+        $title = self::title($entry, null);
+        $list = is_array($entry['list_status'] ?? null) ? $entry['list_status'] : [];
+        $read = $list['num_chapters_read'] ?? null;
+
+        return $title === null ? null : new Manga(
+            $title->id,
+            $title->title,
+            $title->englishTitle,
+            $title->names,
+            $title->format,
+            $title->startsOn === null ? null : (int) substr($title->startsOn, 0, 4),
+            is_int($read) ? $read : 0,
+        );
     }
 
     /** @param array<array-key, mixed> $entry */
