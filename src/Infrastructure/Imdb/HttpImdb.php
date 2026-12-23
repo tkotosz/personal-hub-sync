@@ -123,6 +123,11 @@ final readonly class HttpImdb implements Imdb
         );
     }
 
+    public function movies(string $csv): ?array
+    {
+        return WatchlistCsv::movies($csv);
+    }
+
     /**
      * The newest export of the list started since `$started` (a minute of clock difference
      * allowed): its URL when `READY`, null while it is not.

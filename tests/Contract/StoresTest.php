@@ -27,6 +27,7 @@ use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Domain\Takeouts;
+use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
 use App\Infrastructure\Goodreads\HttpGoodreads;
 use App\Infrastructure\Goodreads\Library;
@@ -150,7 +151,7 @@ final class StoresTest extends TestCase
         self::assertSame(
             [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
                 self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID,
-                AnimeStore::SOURCE_ID],
+                AnimeStore::SOURCE_ID, WaitedMovies::SOURCE_ID],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -165,7 +166,7 @@ final class StoresTest extends TestCase
         self::assertSame(SourceKind::NCore, $ncore->kind);
         self::assertFalse($ncore->enabled);
         self::assertSame(900, $ncore->interval->seconds());
-        self::assertSame(200, $ncore->keep->count());
+        self::assertSame(1000, $ncore->keep->count());
         self::assertNull($ncore->feedUrl);
     }
 
@@ -183,13 +184,13 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(13, $page->totalCount);
+        self::assertSame(14, $page->totalCount);
 
-        $rest = $sources->page(12, $telex->id);
+        $rest = $sources->page(13, $telex->id);
         self::assertSame(
             [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
                 self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID,
-                AnimeStore::SOURCE_ID],
+                AnimeStore::SOURCE_ID, WaitedMovies::SOURCE_ID],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);

@@ -20,4 +20,11 @@ interface Imdb
      * @return string|FetchProblem the CSV
      */
     public function export(ImdbList $list, ImdbCheck $check): string|FetchProblem;
+
+    /**
+     * The movies in a watchlist export: no series, nothing found out about them yet.
+     *
+     * @return ?list<WaitedMovie> null when the CSV is none of a watchlist
+     */
+    public function movies(string $csv): ?array;
 }

@@ -33,6 +33,8 @@ use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
 use App\Application\ListUpcomingAnime\Data\UpcomingAnime;
 use App\Application\ListUpcomingAnime\Data\UpcomingAnimeQuery;
 use App\Application\ListUpcomingAnime\ListUpcomingAnime;
+use App\Application\ListWaitedMovies\Data\MoviesWaitedFor;
+use App\Application\ListWaitedMovies\ListWaitedMovies;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
@@ -50,6 +52,7 @@ use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
 use App\Domain\KeepCount;
+use App\Domain\MovieName;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
 use App\Domain\SavedFile;
@@ -59,6 +62,7 @@ use App\Domain\SourceName;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
 use App\Domain\SourceStatus;
+use App\Domain\WaitedMovie;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\TestContainer;
 use LogicException;
@@ -218,6 +222,34 @@ final class AdminGraphQLEndpointTest extends TestCase
         self::assertSame(['data' => ['syncUnmatchedAnime' => [
             'anime' => [['malId' => '7', 'list' => 'WATCHING']], 'releaseNames' => ['Starport'],
         ]]], Responses::json($answer));
+    }
+
+    public function testTheMoviesWaitedForComeWithTheTitlesLookedFor(): void
+    {
+        $answer = self::send(self::query('{ syncWaitedMovies { imdbId title originalTitle year'
+            . ' names { title needsYear } opensOn release releaseUrl url } }'), [
+            ListWaitedMovies::class => StandIn::giving(new MoviesWaitedFor([new WaitedMovie(
+                'tt9000001',
+                'Paper Kites',
+                'Paper Kites',
+                2026,
+                'Papírsárkányok',
+                [new MovieName('Papírsárkányok', false)],
+                opensOn: '2027-01-07',
+                release: 'Papírsárkányok 1080p',
+                releaseUrl: 'https://ncore.example/1',
+            )])),
+        ]);
+
+        self::assertSame(['data' => ['syncWaitedMovies' => [[
+            'imdbId' => 'tt9000001', 'title' => 'Papírsárkányok', 'originalTitle' => 'Paper Kites', 'year' => 2026,
+            'names' => [
+                ['title' => 'Papírsárkányok', 'needsYear' => false],
+                ['title' => 'Paper Kites', 'needsYear' => true],
+            ],
+            'opensOn' => '2027-01-07', 'release' => 'Papírsárkányok 1080p',
+            'releaseUrl' => 'https://ncore.example/1', 'url' => 'https://www.imdb.com/title/tt9000001/',
+        ]]]], Responses::json($answer));
     }
 
     /** @return iterable<string, array{Anime|AnimeNotFound|ReleaseNameNotSeen, ?array{malId: string}, list<mixed>}> */

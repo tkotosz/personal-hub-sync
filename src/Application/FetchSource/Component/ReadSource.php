@@ -21,7 +21,7 @@ use RuntimeException;
  * The source read by what reads its kind: a feed by the feed reader, IMDb by `ReadImdb`,
  * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads,
  * Takeouts by `ReadTakeout`, the Hungarian cinema schedule by `ReadCinemaSchedule`,
- * the owner's anime among the uploads kept by `ReadAnime`.
+ * the owner's anime among the uploads kept by `ReadAnime`, the movies on the owner's watchlist by `ReadMovies`.
  */
 final readonly class ReadSource
 {
@@ -38,6 +38,7 @@ final readonly class ReadSource
         private ReadTakeout $takeout,
         private ReadCinemaSchedule $cinema,
         private ReadAnime $anime,
+        private ReadMovies $movies,
     ) {
     }
 
@@ -60,6 +61,7 @@ final readonly class ReadSource
             SourceKind::Takeout => ($this->takeout)($source),
             SourceKind::HuCinema => ($this->cinema)($source),
             SourceKind::Anime => ($this->anime)($source),
+            SourceKind::Movies => ($this->movies)($source),
         });
     }
 }

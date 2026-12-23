@@ -11,6 +11,7 @@ use App\Tests\Application\DeleteFeedContext;
 use App\Tests\Application\FetchAnimeContext;
 use App\Tests\Application\FetchCinemaScheduleContext;
 use App\Tests\Application\FetchImdbContext;
+use App\Tests\Application\FetchMoviesContext;
 use App\Tests\Application\FetchMyAnimeListContext;
 use App\Tests\Application\FetchSourceContext;
 use App\Tests\Application\FetchSteamContext;
@@ -18,6 +19,8 @@ use App\Tests\Application\FetchTakeoutContext;
 use App\Tests\Application\FindDueSourcesContext;
 use App\Tests\Application\ListUnmatchedAnimeContext;
 use App\Tests\Application\ListUpcomingAnimeContext;
+use App\Tests\Application\ListWaitedMoviesContext;
+use App\Tests\Application\MoviesContext;
 use App\Tests\Application\SourcesContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
@@ -37,6 +40,7 @@ return new Config()->withProfile(
         ])->withContexts(
             SourcesContext::class,
             AnimeContext::class,
+            MoviesContext::class,
             AddFeedContext::class,
             FetchSourceContext::class,
             ChangeSourceContext::class,
@@ -49,9 +53,11 @@ return new Config()->withProfile(
             FetchTakeoutContext::class,
             AskFetchContext::class,
             FetchAnimeContext::class,
+            FetchMoviesContext::class,
             ChooseReleaseNameContext::class,
             ListUpcomingAnimeContext::class,
             ListUnmatchedAnimeContext::class,
+            ListWaitedMoviesContext::class,
         ),
     ),
 );

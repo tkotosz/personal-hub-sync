@@ -142,7 +142,8 @@ final readonly class PostgresSources implements Sources, ListedSources
             if (
                 in_array(
                     $source->kind,
-                    [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::HuCinema, SourceKind::Anime],
+                    [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::HuCinema, SourceKind::Anime,
+                        SourceKind::Movies],
                     true,
                 )
                 && !$this->pdo->inTransaction()

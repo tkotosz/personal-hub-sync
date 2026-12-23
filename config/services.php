@@ -17,6 +17,8 @@ use App\Domain\Files;
 use App\Domain\Goodreads;
 use App\Domain\Imdb;
 use App\Domain\Items;
+use App\Domain\MovieTitles;
+use App\Domain\MovieUploads;
 use App\Domain\MyAnimeList;
 use App\Domain\NCore;
 use App\Domain\Notices;
@@ -24,6 +26,7 @@ use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Takeouts;
 use App\Domain\Tmdb;
+use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
 use App\Infrastructure\Cinema\HttpCinemaSchedule;
 use App\Infrastructure\Cinema\ScheduleSheet;
@@ -45,12 +48,15 @@ use App\Infrastructure\Postgres\PostgresCinemaFilms;
 use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
+use App\Infrastructure\Postgres\PostgresMovieUploads;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
+use App\Infrastructure\Postgres\PostgresWaitedMovies;
 use App\Infrastructure\Steam\HttpSteam;
 use App\Infrastructure\Takeout\DriveTakeouts;
 use App\Infrastructure\Tmdb\PostgresTmdb;
 use App\Infrastructure\Tmdb\TmdbClient;
+use App\Infrastructure\Tmdb\TmdbMovieTitles;
 use App\Infrastructure\YouTube\Subscriptions;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
@@ -234,6 +240,20 @@ return [
     // the anime read with them, and the uploads they are looked for in: the items of the source nyaa
     AnimeStore::class => PostgresAnimeStore::class,
     AnimeUploads::class => PostgresAnimeUploads::class,
+    // the movies on the owner's IMDb watchlist, their titles on TMDB (the token in a header: a client
+    // without a logger), and the uploads they are looked for in: the items of the source ncore
+    WaitedMovies::class => PostgresWaitedMovies::class,
+    MovieUploads::class => PostgresMovieUploads::class,
+    MovieTitles::class => static fn (Container $c): MovieTitles => new TmdbMovieTitles(
+        HttpClient::create(),
+        new Connections(
+            HttpClient::create(),
+            $required($c, 'SERVICE_TOKEN'),
+            $c->get(ClockInterface::class),
+            $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
+        ),
+        $c->get(ClockInterface::class),
+    ),
     ClockInterface::class => SystemClock::class,
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the

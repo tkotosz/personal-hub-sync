@@ -29,6 +29,8 @@ use App\Application\ListUnmatchedAnime\Data\UnmatchedAnimeQuery;
 use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
 use App\Application\ListUpcomingAnime\Data\UpcomingAnimeQuery;
 use App\Application\ListUpcomingAnime\ListUpcomingAnime;
+use App\Application\ListWaitedMovies\Data\WaitedMoviesQuery;
+use App\Application\ListWaitedMovies\ListWaitedMovies;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
@@ -42,6 +44,7 @@ use App\Domain\InvalidSourceName;
 use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
+use App\Domain\MovieName;
 use App\Domain\MyAnimeList;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
@@ -49,6 +52,7 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
+use App\Domain\WaitedMovie;
 use App\Domain\YouTube;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -87,6 +91,7 @@ final class AdminSubgraph
                 'Query.syncReleases' => fn (mixed $root, array $args): array => $this->releases($args),
                 'Query.syncUpcomingAnime' => fn (mixed $root, array $args): array => $this->upcomingAnime($args),
                 'Query.syncUnmatchedAnime' => fn (): array => $this->unmatchedAnime(),
+                'Query.syncWaitedMovies' => fn (): array => $this->waitedMovies(),
                 'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
                 'Query.syncYouTubeUploads' => fn (mixed $root, array $args): array => $this->items($args, true),
@@ -180,6 +185,30 @@ final class AdminSubgraph
         return $unmatched instanceof BrokenPipe
             ? throw new RuntimeException('The anime could not be read', 0, $unmatched->exception)
             : ['anime' => array_map(self::animeFields(...), $unmatched->anime), 'releaseNames' => $unmatched->names];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function waitedMovies(): array
+    {
+        $waited = $this->pipelines->run(ListWaitedMovies::class, new WaitedMoviesQuery());
+        if ($waited instanceof BrokenPipe) {
+            throw new RuntimeException('The movies could not be read', 0, $waited->exception);
+        }
+
+        return array_map(static fn (WaitedMovie $movie): array => [
+            'imdbId' => $movie->imdbId,
+            'title' => $movie->shownTitle(),
+            'originalTitle' => $movie->originalTitle,
+            'year' => $movie->year,
+            'names' => array_map(static fn (MovieName $name): array => [
+                'title' => $name->title,
+                'needsYear' => $name->shared,
+            ], $movie->lookedForAs()),
+            'opensOn' => $movie->opensOn,
+            'release' => $movie->release,
+            'releaseUrl' => $movie->releaseUrl,
+            'url' => $movie->url(),
+        ], $waited->movies);
     }
 
     /**
@@ -424,7 +453,8 @@ final class AdminSubgraph
             $shown instanceof ListedSource
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
-                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema, SourceKind::Anime],
+                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema, SourceKind::Anime,
+                    SourceKind::Movies],
                 true,
             ))
         ) {
