@@ -25,6 +25,8 @@ use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
+use App\Application\ListTeletalMenus\Data\TeletalMenusQuery;
+use App\Application\ListTeletalMenus\ListTeletalMenus;
 use App\Application\ListUnmatchedAnime\Data\UnmatchedAnimeQuery;
 use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
 use App\Application\ListUpcomingAnime\Data\UpcomingAnimeQuery;
@@ -34,9 +36,13 @@ use App\Application\ListWaitedMovies\ListWaitedMovies;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Application\ShowTeletalDish\Data\DishQuery;
+use App\Application\ShowTeletalDish\ShowTeletalDish;
+use App\Domain\Allergen;
 use App\Domain\Anime;
 use App\Domain\AnimeListStatus;
 use App\Domain\Export;
+use App\Domain\FetchProblem;
 use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
@@ -52,6 +58,12 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
+use App\Domain\Teletal;
+use App\Domain\TeletalCourse;
+use App\Domain\TeletalDetails;
+use App\Domain\TeletalDish;
+use App\Domain\TeletalDishNotFound;
+use App\Domain\TeletalMenu;
 use App\Domain\WaitedMovie;
 use App\Domain\YouTube;
 use DateTimeImmutable;
@@ -92,6 +104,11 @@ final class AdminSubgraph
                 'Query.syncUpcomingAnime' => fn (mixed $root, array $args): array => $this->upcomingAnime($args),
                 'Query.syncUnmatchedAnime' => fn (): array => $this->unmatchedAnime(),
                 'Query.syncWaitedMovies' => fn (): array => $this->waitedMovies(),
+                'Query.syncTeletalWeeks' => fn (): array => $this->teletalWeeks(),
+                'Query.syncTeletalMenu' => fn (mixed $root, array $args): ?array => $this->teletalMenu(
+                    self::string($args, 'week'),
+                ),
+                'Query.syncTeletalDetails' => fn (mixed $root, array $args): ?array => $this->teletalDetails($args),
                 'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
                 'Query.syncYouTubeUploads' => fn (mixed $root, array $args): array => $this->items($args, true),
@@ -209,6 +226,89 @@ final class AdminSubgraph
             'releaseUrl' => $movie->releaseUrl,
             'url' => $movie->url(),
         ], $waited->movies);
+    }
+
+    /** @return array<string, mixed> */
+    private function teletalWeeks(): array
+    {
+        return [
+            'weeks' => array_map(static fn (TeletalMenu $menu): array => [
+                'week' => $menu->week->asString(),
+                'dishCount' => count($menu->dishes),
+            ], $this->teletalMenus(new TeletalMenusQuery())),
+            'source' => $this->source(Teletal::SOURCE_ID),
+        ];
+    }
+
+    /** @return list<array<string, mixed>>|null */
+    private function teletalMenu(string $week): ?array
+    {
+        $menu = $this->teletalMenus(new TeletalMenusQuery($week))[0] ?? null;
+
+        return $menu === null ? null : array_map(static fn (TeletalDish $dish): array => [
+            'day' => $dish->day,
+            'code' => $dish->code,
+            'name' => $dish->name,
+            'named' => $dish->named,
+            'price' => $dish->price,
+            'category' => $dish->category,
+            'menuName' => $dish->menuName,
+            'type' => $dish->type === null ? null : strtoupper($dish->type->value),
+        ], $menu->dishes);
+    }
+
+    /** @return list<TeletalMenu> */
+    private function teletalMenus(TeletalMenusQuery $query): array
+    {
+        $menus = $this->pipelines->run(ListTeletalMenus::class, $query);
+
+        return $menus instanceof BrokenPipe
+            ? throw new RuntimeException("Teletál's menus could not be read", 0, $menus->exception)
+            : $menus->menus;
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>|null
+     */
+    private function teletalDetails(array $args): ?array
+    {
+        $details = $this->pipelines->run(ShowTeletalDish::class, new DishQuery(
+            self::string($args, 'week'),
+            is_int($args['day'] ?? null) ? $args['day'] : 0,
+            self::string($args, 'code'),
+        ));
+
+        return match (true) {
+            $details instanceof TeletalDetails => [
+                'kcal' => $details->kcal(),
+                'courses' => array_map(self::courseFields(...), $details->courses),
+                'problem' => null,
+            ],
+            $details instanceof FetchProblem => ['kcal' => null, 'courses' => [], 'problem' => $details->message],
+            $details instanceof TeletalDishNotFound => null,
+            $details instanceof BrokenPipe => throw new RuntimeException(
+                'The dish could not be read',
+                0,
+                $details->exception,
+            ),
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private static function courseFields(TeletalCourse $course): array
+    {
+        return [
+            'name' => $course->name,
+            'kcal' => $course->kcal,
+            'kind' => $course->kind === null ? null : strtoupper($course->kind->value),
+            'photo' => $course->photo,
+            'allergens' => $course->allergens === null ? null : array_map(
+                static fn (Allergen $allergen): string => strtoupper($allergen->value),
+                $course->allergens,
+            ),
+            'ingredients' => $course->ingredients,
+        ];
     }
 
     /**
@@ -454,7 +554,7 @@ final class AdminSubgraph
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
                 [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema, SourceKind::Anime,
-                    SourceKind::Movies],
+                    SourceKind::Movies, SourceKind::Teletal],
                 true,
             ))
         ) {

@@ -16,11 +16,13 @@ use App\Tests\Application\FetchMyAnimeListContext;
 use App\Tests\Application\FetchSourceContext;
 use App\Tests\Application\FetchSteamContext;
 use App\Tests\Application\FetchTakeoutContext;
+use App\Tests\Application\FetchTeletalMenusContext;
 use App\Tests\Application\FindDueSourcesContext;
 use App\Tests\Application\ListUnmatchedAnimeContext;
 use App\Tests\Application\ListUpcomingAnimeContext;
 use App\Tests\Application\ListWaitedMoviesContext;
 use App\Tests\Application\MoviesContext;
+use App\Tests\Application\ShowTeletalDishContext;
 use App\Tests\Application\SourcesContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
@@ -51,6 +53,8 @@ return new Config()->withProfile(
             FetchMyAnimeListContext::class,
             FetchSteamContext::class,
             FetchTakeoutContext::class,
+            FetchTeletalMenusContext::class,
+            ShowTeletalDishContext::class,
             AskFetchContext::class,
             FetchAnimeContext::class,
             FetchMoviesContext::class,

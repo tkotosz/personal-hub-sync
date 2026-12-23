@@ -25,6 +25,8 @@ use App\Domain\Notices;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Takeouts;
+use App\Domain\Teletal;
+use App\Domain\TeletalStore;
 use App\Domain\Tmdb;
 use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
@@ -51,9 +53,14 @@ use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresMovieUploads;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSources;
+use App\Infrastructure\Postgres\PostgresTeletalStore;
 use App\Infrastructure\Postgres\PostgresWaitedMovies;
 use App\Infrastructure\Steam\HttpSteam;
 use App\Infrastructure\Takeout\DriveTakeouts;
+use App\Infrastructure\Teletal\AllergenWords;
+use App\Infrastructure\Teletal\DishPage;
+use App\Infrastructure\Teletal\HttpTeletal;
+use App\Infrastructure\Teletal\MenuSheet;
 use App\Infrastructure\Tmdb\PostgresTmdb;
 use App\Infrastructure\Tmdb\TmdbClient;
 use App\Infrastructure\Tmdb\TmdbMovieTitles;
@@ -225,6 +232,14 @@ return [
     CinemaSchedule::class => static fn (): CinemaSchedule => new HttpCinemaSchedule(
         HttpClient::create(),
         new ScheduleSheet(),
+    ),
+
+    // Teletál's weekly menus and the details of a dish (public, no connection)
+    TeletalStore::class => PostgresTeletalStore::class,
+    Teletal::class => static fn (): Teletal => new HttpTeletal(
+        HttpClient::create(),
+        new MenuSheet(),
+        new DishPage(new AllergenWords()),
     ),
 
     // the owner's public MyAnimeList lists, with the client id of the myanimelist connection

@@ -28,6 +28,9 @@ use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\SourcePage;
+use App\Application\ListTeletalMenus\Data\TeletalMenus;
+use App\Application\ListTeletalMenus\Data\TeletalMenusQuery;
+use App\Application\ListTeletalMenus\ListTeletalMenus;
 use App\Application\ListUnmatchedAnime\Data\UnmatchedAnime;
 use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
 use App\Application\ListUpcomingAnime\Data\UpcomingAnime;
@@ -38,12 +41,16 @@ use App\Application\ListWaitedMovies\ListWaitedMovies;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Application\ShowTeletalDish\Data\DishQuery;
+use App\Application\ShowTeletalDish\ShowTeletalDish;
+use App\Domain\Allergen;
 use App\Domain\Anime;
 use App\Domain\AnimeListStatus;
 use App\Domain\Calendar;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
+use App\Domain\FetchProblem;
 use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
@@ -62,6 +69,14 @@ use App\Domain\SourceName;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
 use App\Domain\SourceStatus;
+use App\Domain\TeletalCourse;
+use App\Domain\TeletalCourseKind;
+use App\Domain\TeletalDetails;
+use App\Domain\TeletalDish;
+use App\Domain\TeletalDishNotFound;
+use App\Domain\TeletalDishType;
+use App\Domain\TeletalMenu;
+use App\Domain\TeletalWeek;
 use App\Domain\WaitedMovie;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\TestContainer;
@@ -290,6 +305,78 @@ final class AdminGraphQLEndpointTest extends TestCase
     private static function anime(int $id, ?string $english, ?AnimeListStatus $list): Anime
     {
         return new Anime($id, 'Hoshi no Minato', $english, [], 'tv', '2027-01', null, false, $list);
+    }
+
+    public function testTheWeeksOfTeletalAndTheMenuOfOneAreAnswered(): void
+    {
+        $list = StandIn::giving(new TeletalMenus([new TeletalMenu(new TeletalWeek(2027, 1), 'v1', [
+            new TeletalDish(1, 'A1', 'Bean soup', true, 900, 'Soups', 'Soups', TeletalDishType::Soup),
+            new TeletalDish(6, 'Q', 'Menu 2', false, 2100, 'Menus', 'Menu 2', null),
+        ])]));
+        $answer = self::send(self::query(
+            '{ syncTeletalWeeks { weeks { week dishCount } source { name } }'
+            . ' syncTeletalMenu(week: "2027-W01") { day code name named price category menuName type } }',
+        ), [
+            ListTeletalMenus::class => $list,
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 0, null)),
+        ]);
+
+        self::assertEquals(new TeletalMenusQuery('2027-W01'), $list->received());
+        self::assertSame(['data' => [
+            'syncTeletalWeeks' => [
+                'weeks' => [['week' => '2027-W01', 'dishCount' => 2]],
+                'source' => ['name' => 'telex'],
+            ],
+            'syncTeletalMenu' => [
+                ['day' => 1, 'code' => 'A1', 'name' => 'Bean soup', 'named' => true, 'price' => 900,
+                    'category' => 'Soups', 'menuName' => 'Soups', 'type' => 'SOUP'],
+                ['day' => 6, 'code' => 'Q', 'name' => 'Menu 2', 'named' => false, 'price' => 2100,
+                    'category' => 'Menus', 'menuName' => 'Menu 2', 'type' => null],
+            ],
+        ]], Responses::json($answer));
+    }
+
+    /** @param array<string, mixed>|null $expected */
+    #[DataProvider('dishes')]
+    public function testADishOfTeletalIsAnswered(object $result, ?array $expected): void
+    {
+        $show = StandIn::giving($result);
+        $answer = self::send(self::query(
+            '{ syncTeletalDetails(week: "2027-W01", day: 1, code: "Q") { kcal problem'
+            . ' courses { name kcal kind photo allergens ingredients } } }',
+        ), [ShowTeletalDish::class => $show]);
+
+        self::assertEquals(new DishQuery('2027-W01', 1, 'Q'), $show->received());
+        self::assertSame(['data' => ['syncTeletalDetails' => $expected]], Responses::json($answer));
+    }
+
+    /** @return iterable<string, array{object, array<string, mixed>|null}> */
+    public static function dishes(): iterable
+    {
+        yield 'its details' => [
+            new TeletalDetails([
+                new TeletalCourse(
+                    'Soup',
+                    200.5,
+                    TeletalCourseKind::Soup,
+                    'https://t.example/a.jpg',
+                    [Allergen::Egg],
+                    'egg',
+                ),
+                new TeletalCourse('Rice', 300, null, null, null, null),
+            ]),
+            ['kcal' => 500.5, 'problem' => null, 'courses' => [
+                ['name' => 'Soup', 'kcal' => 200.5, 'kind' => 'SOUP', 'photo' => 'https://t.example/a.jpg',
+                    'allergens' => ['EGG'], 'ingredients' => 'egg'],
+                ['name' => 'Rice', 'kcal' => 300, 'kind' => null, 'photo' => null, 'allergens' => null,
+                    'ingredients' => null],
+            ]],
+        ];
+        yield 'a problem at Teletál' => [
+            new FetchProblem('Teletál did not answer', 'Wait.'),
+            ['kcal' => null, 'problem' => 'Teletál did not answer', 'courses' => []],
+        ];
+        yield 'no such dish' => [new TeletalDishNotFound(), null];
     }
 
     public function testItemsAreFilteredBySourceAndTimeAndAnsweredWithTheirFields(): void

@@ -26,6 +26,8 @@ enum SyncSourceKind {
   ANIME
   "The movies on the owner's IMDb watchlist (coded; their titles need the TMDB connection), found in the Hungarian cinema calendar and among what the source ncore brought in: each opening, 7 days before and on the day, and the first upload in Hungarian HD."
   MOVIES
+  "The weekly menus of Teletál, a meal delivery (coded; no connection): this week's and the next four, each an item once it is published."
+  TELETAL
   IMDBDISCOVERY
   YOUTUBE
 }
@@ -185,7 +187,7 @@ type FetchSyncSourcePayload {
   newExports: [SyncExport!]!
   "Whether they were announced (sync.item.received, sync.export.received): not on the source's first fetch."
   announced: Boolean!
-  "Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes and the Hungarian cinema schedule run in the background."
+  "Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule and Teletál's menus run in the background."
   queued: Boolean!
   "Why the fetch failed; null when it worked."
   problem: SyncProblem
@@ -307,7 +309,91 @@ type SyncWaitedMovie {
   "Its page on IMDb."
   url: String!
 }
+type SyncTeletalWeeks {
+  "The weeks with a menu, the first one first: this one and the later ones."
+  weeks: [SyncTeletalWeek!]!
+  "The source the menus come from: whether it is on, and how its fetches go."
+  source: SyncSource!
+}
+type SyncTeletalWeek {
+  "An ISO week: 2027-W01."
+  week: String!
+  "How many lines can be ordered in it, each day's counted."
+  dishCount: Int!
+}
+"What a line of the menu is; a set menu has none."
+enum SyncTeletalDishType {
+  SOUP
+  BREAKFAST
+  COLD
+  MAIN
+  PICKLE
+  BREAD
+  DESSERT
+  DRINK
+}
+"A line of Teletál's menu that can be ordered on a day."
+type SyncTeletalDish {
+  "1: Monday, 7: Sunday."
+  day: Int!
+  code: String!
+  "The dish; of a set menu its courses, joined with \" / \"."
+  name: String!
+  "False when the menu gives no name (weekends): then `name` is the menu's."
+  named: Boolean!
+  "Forints."
+  price: Int!
+  category: String!
+  menuName: String!
+  type: SyncTeletalDishType
+}
+enum SyncTeletalCourseKind {
+  SOUP
+  MAIN
+  SIDE
+  DESSERT
+}
+enum SyncAllergen {
+  GLUTEN
+  CRUSTACEANS
+  EGG
+  FISH
+  PEANUT
+  SOY
+  MILK
+  NUTS
+  CELERY
+  MUSTARD
+  SESAME
+  SULFITES
+  LUPIN
+  MOLLUSKS
+}
+type SyncTeletalCourse {
+  name: String!
+  kcal: Float!
+  kind: SyncTeletalCourseKind
+  "Its photo at Teletál."
+  photo: String
+  "Null when they are not known for sure; empty only when it has none."
+  allergens: [SyncAllergen!]
+  ingredients: String
+}
+"What Teletál's page for a dish says."
+type SyncTeletalDetails {
+  "Of the whole dish; null when it is not known."
+  kcal: Float
+  courses: [SyncTeletalCourse!]!
+  "Why Teletál gave no details now; null when it did. Asking again may work."
+  problem: String
+}
 type Query {
+  "The weeks Teletál's menu is known for."
+  syncTeletalWeeks: SyncTeletalWeeks!
+  "What can be ordered in a week (2027-W01), by day; null when its menu is not known."
+  syncTeletalMenu(week: String!): [SyncTeletalDish!]
+  "The details of one dish on the menu (day 1: Monday); null when it is not on it. The first time Teletál is asked, one dish at a time: that takes 2 to 10 seconds."
+  syncTeletalDetails(week: String!, day: Int!, code: String!): SyncTeletalDetails
   "The movies waited for: those on the owner's IMDb watchlist, by title."
   syncWaitedMovies: [SyncWaitedMovie!]!
   "Anime that start between two days (inclusive, YYYY-MM-DD), the first ones first; one known to the month only comes after that month's days. As far as MyAnimeList's next season goes, planned ones as far as they have a date."
@@ -336,7 +422,7 @@ type Mutation {
   deleteSyncFeed(id: ID!): SyncSourcePayload!
   "Says under which name an anime is uploaded, when it is not found by its titles; the next fetch of the source anime uses it."
   chooseSyncReleaseName(input: ChooseSyncReleaseNameInput!): SyncAnimePayload!
-  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule and the sources anime and movies are queued."
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule, Teletál's menus and the sources anime and movies are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

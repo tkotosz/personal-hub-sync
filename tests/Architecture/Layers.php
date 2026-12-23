@@ -15,6 +15,8 @@ use BackedEnum;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use Dom\Element;
+use Dom\HTMLDocument;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -34,6 +36,7 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 use Turnout\Pipeline\DomainError;
+use Uri\WhatWg\Url;
 
 /**
  * The layers keep to themselves, checked by PHPStan (phpat; registered in phpstan.dist.neon).
@@ -106,7 +109,7 @@ final class Layers
                 Selector::inNamespace('PersonalHub\Sdk\Connections'),
                 Selector::classname(Closure::class),
                 Selector::classname(LogicException::class),
-                // the cinema schedule, an Excel file
+                // the cinema schedule and Teletál's menus, Excel files
                 Selector::inNamespace('PhpOffice\PhpSpreadsheet'),
                 // feeds read from the web and parsed (no entity expanded, nothing loaded while parsing)
                 Selector::inNamespace('Symfony\Contracts\HttpClient'),
@@ -114,6 +117,11 @@ final class Layers
                 Selector::classname(DOMElement::class),
                 Selector::classname(DOMNode::class),
                 Selector::classname(DOMXPath::class),
+                // Teletál's page for a dish, read with CSS selectors; its photos' addresses; its texts without accents
+                Selector::classname(HTMLDocument::class),
+                Selector::classname(Element::class),
+                Selector::classname(Url::class),
+                Selector::classname(Normalizer::class),
                 Selector::classname(Exception::class),
                 // an event's data: an empty object for no fields
                 Selector::classname(stdClass::class),
