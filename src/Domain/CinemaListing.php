@@ -123,6 +123,17 @@ final readonly class CinemaListing
         return [new self($films, $this->now), $changes];
     }
 
+    /** @return list<ScheduledFilm> the edition's films that opened before this week: the calendar takes none of them */
+    public function pastIn(CinemaEdition $edition): array
+    {
+        $monday = $this->monday();
+
+        return array_values(array_filter(
+            $edition->films,
+            static fn (ScheduledFilm $film): bool => $film->day < $monday,
+        ));
+    }
+
     /** @return list<ScheduledFilm> the edition's films of this week and later: it lists two years */
     private function currentIn(CinemaEdition $edition): array
     {

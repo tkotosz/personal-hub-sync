@@ -8,8 +8,8 @@ use DateTimeImmutable;
 
 /**
  * A movie on the owner's IMDb watchlist: as IMDb lists it, the titles it is looked for by, when it opens in Hungary,
- * and the first upload found. The title it has in the cinema calendar is remembered, as a film leaves the calendar
- * once it has opened, and its upload comes later.
+ * and the first upload found. The day and the title it has in the cinema calendar are remembered, as a film leaves the
+ * calendar once it has opened, and its upload comes later.
  */
 final readonly class WaitedMovie
 {
@@ -113,14 +113,19 @@ final readonly class WaitedMovie
     }
 
     /**
-     * The movie as the cinema calendar has it. One that is not in it keeps the day it opened; a day to come is gone:
-     * it was taken off.
+     * The movie as the cinema calendar has it, or, when it is not in it, as the past films have it. One that is in
+     * neither keeps the day it opened; a day to come is gone: it was taken off.
      *
-     * @param list<CinemaFilm> $films
+     * @param list<CinemaFilm> $films the calendar's
+     * @param list<ScheduledFilm> $past
      */
-    public function inCinemas(array $films, string $today): self
+    public function inCinemas(array $films, array $past, string $today): self
     {
-        $film = $this->filmAmong($films, $today);
+        $listed = array_map(
+            static fn (CinemaFilm $film): ScheduledFilm => $film->film,
+            array_values(array_filter($films, static fn (CinemaFilm $film): bool => $film->listed)),
+        );
+        $film = $this->filmAmong($listed, $today) ?? $this->filmAmong($past, $today);
 
         return new self(
             $this->imdbId,
@@ -158,17 +163,13 @@ final readonly class WaitedMovie
      * The film with its IMDb number; where two share one by mistake, the one with its title. A film without a number
      * is found by its title, when it opens around the movie's year. The first day to come counts, else the last one.
      *
-     * @param list<CinemaFilm> $films
+     * @param list<ScheduledFilm> $films
      */
     private function filmAmong(array $films, string $today): ?ScheduledFilm
     {
-        $listed = array_map(
-            static fn (CinemaFilm $film): ScheduledFilm => $film->film,
-            array_values(array_filter($films, static fn (CinemaFilm $film): bool => $film->listed)),
-        );
-        $numbered = array_filter($listed, fn (ScheduledFilm $film): bool => $film->imdbId === $this->imdbId);
+        $numbered = array_filter($films, fn (ScheduledFilm $film): bool => $film->imdbId === $this->imdbId);
         $found = match (count($numbered)) {
-            0 => array_filter($listed, fn (ScheduledFilm $film): bool => ($film->imdbId ?? '') === ''
+            0 => array_filter($films, fn (ScheduledFilm $film): bool => ($film->imdbId ?? '') === ''
                 && $this->isTitled($film, false)),
             1 => $numbered,
             default => array_filter($numbered, fn (ScheduledFilm $film): bool => $this->isTitled($film, true)),

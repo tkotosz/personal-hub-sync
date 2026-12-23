@@ -42,13 +42,14 @@ final readonly class ReadMovies
         $now = $this->clock->now();
         $time = new BudapestTime($now);
         $films = $this->films->all();
+        $past = $this->films->past();
         $uploads = $this->uploads->kept();
         $problem = null;
         $asked = 0;
         $movies = [];
         $items = [];
         foreach ($this->movies->all() as $movie) {
-            $movie = $movie->inCinemas($films, $time->today());
+            $movie = $movie->inCinemas($films, $past, $time->today());
             if ($problem === null && $asked < self::TITLES_A_FETCH && $movie->needsTitles($now)) {
                 $asked++;
                 $found = $this->titles->of($movie->imdbId, $movie->ownTitles());

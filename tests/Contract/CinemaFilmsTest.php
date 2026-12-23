@@ -92,6 +92,34 @@ final class CinemaFilmsTest extends TestCase
         self::assertEquals([$moon->listedAs($boat->film)], $films->all());
     }
 
+    /** @param Closure(): CinemaFilms $adapter */
+    #[DataProvider('adapters')]
+    public function testThePastFilmsAreKeptBesideTheCalendar(Closure $adapter): void
+    {
+        $films = $adapter();
+        self::assertSame([], $films->past());
+
+        $moon = new ScheduledFilm('Moon Rider', 'Holdlovas', '2026-11-26', ['Drama'], 'Example', '12', 'tt9000001');
+        $boat = new ScheduledFilm('Paper Boat', null, '2026-11-26', [], '', null, null);
+        $owl = new ScheduledFilm('Owl', null, '2025-01-02', [], '', null, 'tt9000004');
+
+        // the schedule may list a film twice
+        $films->replacePast([$boat, $moon, $owl, $owl]);
+        self::assertEquals([$owl, $owl, $moon, $boat], $films->past());
+        self::assertSame([], $films->all());
+
+        $films->replacePast([$boat]);
+        self::assertEquals([$boat], $films->past());
+    }
+
+    public function testThePastFilmsChangeOnlyInTheFetchsTransaction(): void
+    {
+        $films = new PostgresCinemaFilms(self::postgres());
+
+        $this->expectException(RuntimeException::class);
+        $films->replacePast([]);
+    }
+
     public function testTheFilmsChangeOnlyInTheFetchsTransaction(): void
     {
         $films = new PostgresCinemaFilms(self::postgres());
