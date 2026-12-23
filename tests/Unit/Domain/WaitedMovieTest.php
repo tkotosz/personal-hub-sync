@@ -21,8 +21,8 @@ final class WaitedMovieTest extends TestCase
             self::film('PAPER KITES', '2027-01-07', 'tt9000001'),
         ];
 
-        self::assertSame('2027-01-07', self::movie()->inCinemas($films, self::TODAY)->opensOn);
-        self::assertNull(self::movie()->inCinemas([$films[0], $films[0]], self::TODAY)->opensOn);
+        self::assertSame('2027-01-07', self::movie()->inCinemas($films, [], self::TODAY)->opensOn);
+        self::assertNull(self::movie()->inCinemas([$films[0], $films[0]], [], self::TODAY)->opensOn);
     }
 
     public function testTheFirstDayToComeCounts(): void
@@ -33,25 +33,41 @@ final class WaitedMovieTest extends TestCase
             self::film('Paper Kites', '2027-01-07', 'tt9000001'),
         ];
 
-        self::assertSame('2027-01-07', self::movie()->inCinemas($films, self::TODAY)->opensOn);
-        self::assertSame('2027-02-04', self::movie()->inCinemas($films, '2027-03-01')->opensOn);
+        self::assertSame('2027-01-07', self::movie()->inCinemas($films, [], self::TODAY)->opensOn);
+        self::assertSame('2027-02-04', self::movie()->inCinemas($films, [], '2027-03-01')->opensOn);
     }
 
     public function testAFilmWithoutANumberHasToFitTheYear(): void
     {
         self::assertSame('2027-01-07', self::movie()
-            ->inCinemas([self::film('Paper Kites', '2027-01-07', null)], self::TODAY)->opensOn);
+            ->inCinemas([self::film('Paper Kites', '2027-01-07', null)], [], self::TODAY)->opensOn);
         self::assertNull(self::movie()
-            ->inCinemas([self::film('Paper Kites', '2029-01-07', null)], self::TODAY)->opensOn);
+            ->inCinemas([self::film('Paper Kites', '2029-01-07', null)], [], self::TODAY)->opensOn);
         self::assertNull(self::movie()
-            ->inCinemas([self::film('Paper Kites', '2027-01-07', 'tt9000009')], self::TODAY)->opensOn);
+            ->inCinemas([self::film('Paper Kites', '2027-01-07', 'tt9000009')], [], self::TODAY)->opensOn);
     }
 
     public function testAFilmTakenOffTheCalendarDoesNotCount(): void
     {
         $gone = self::film('Paper Kites', '2027-01-07', 'tt9000001')->gone();
 
-        self::assertNull(self::movie()->inCinemas([$gone], self::TODAY)->opensOn);
+        self::assertNull(self::movie()->inCinemas([$gone], [], self::TODAY)->opensOn);
+    }
+
+    public function testAPastFilmCountsOnlyWhenTheCalendarHasNone(): void
+    {
+        $past = [
+            self::film('Paper Kites', '2025-10-02', 'tt9000001')->film,
+            self::film('Paper Kites', '2026-11-26', 'tt9000001')->film,
+        ];
+        $coming = self::film('Paper Kites', '2027-01-07', 'tt9000001');
+
+        self::assertSame('2026-11-26', self::movie()->inCinemas([], $past, self::TODAY)->opensOn);
+        self::assertSame('2027-01-07', self::movie()->inCinemas([$coming], $past, self::TODAY)->opensOn);
+        // the new showing is taken off again: what stays is the day it opened
+        self::assertSame('2026-11-26', self::movie()
+            ->inCinemas([$coming], $past, self::TODAY)
+            ->inCinemas([$coming->gone()], $past, self::TODAY)->opensOn);
     }
 
     private static function movie(): WaitedMovie

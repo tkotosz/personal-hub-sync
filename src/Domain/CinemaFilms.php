@@ -25,4 +25,21 @@ interface CinemaFilms
      * @throws RuntimeException the store is down
      */
     public function replace(array $films): void;
+
+    /**
+     * The films that opened before the week of the last edition, which the calendar does not have, by opening day,
+     * then title.
+     *
+     * @return list<ScheduledFilm>
+     * @throws RuntimeException the store is down
+     */
+    public function past(): array;
+
+    /**
+     * Keeps these past films in place of all others, in the fetch's own transaction too.
+     *
+     * @param list<ScheduledFilm> $films
+     * @throws RuntimeException the store is down
+     */
+    public function replacePast(array $films): void;
 }

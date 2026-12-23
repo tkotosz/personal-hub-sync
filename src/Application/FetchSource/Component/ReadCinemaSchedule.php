@@ -21,7 +21,8 @@ use Psr\Clock\ClockInterface;
  * The Hungarian cinema schedule read: a new edition replaces the calendar, and its new and moved films are items; so
  * are the films about to open, looked at in every fetch, also when no edition came or it was refused. What is
  * remembered: the edition taken in, and when it was published. No new one for 21 days is a problem: the association
- * publishes every week.
+ * publishes every week. The films an edition lists that opened before this week are kept beside the calendar, for the
+ * movies the owner waits for; nothing is told of them.
  */
 final readonly class ReadCinemaSchedule
 {
@@ -46,6 +47,7 @@ final readonly class ReadCinemaSchedule
         if ($latest instanceof FetchProblem) {
             $problem = $latest;
         } elseif ($latest !== null && $problem === null) {
+            $this->films->replacePast($listing->pastIn($latest));
             [$listing, $changes] = $listing->taking($latest);
             $state = ['edition' => $latest->id, 'publishedAt' => $latest->publishedAt->getTimestamp()];
         }

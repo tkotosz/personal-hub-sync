@@ -266,7 +266,8 @@ and the link are there only when known. `key` stays the same for a film whatever
 for `oncePer` in a rule. The first fetch fills the calendar and tells only what opens within 7 days.
 
 A film is known by its title, and by its IMDb id when the title was corrected. One that leaves the schedule
-leaves the calendar silently, and is remembered until 60 days after its day. The age rating and a start on
+leaves the calendar silently, and is remembered until 60 days after its day. The schedule goes back two years: the
+films that opened before this week are kept too, only for `movies`, and are not in the calendar. The age rating and a start on
 another day than the row's stand in the title ("(16)", "09.02-től!") and are taken out of it.
 
 A schedule is refused, and the last good calendar stays, when the sheet, a heading or a day is not as
@@ -397,7 +398,8 @@ other sources keep. Three things are items, announced as `sync.item.received`; t
 
 A `cinema` has no `days`. A `download` has `release`, the upload's title, and its page as `url`.
 
-**In the calendar** a movie is found by its IMDb number, or by title and year for a film without one. **On nCore** it
+**In the calendar** a movie is found by its IMDb number, or by title and year for a film without one; when it is not
+in it, among the films of the last two years, so that its opening day is known. Nothing is told of those. **On nCore** it
 is found by its exact title, accents, capitals and punctuation aside. The titles come from TMDB, for a new movie
 at once and then weekly, and from the cinema calendar. A year in the upload's title has to fit, one off at most.
 Without a year, the title has to be of this movie only: TMDB is asked whether another one that is out has it. A wrong
