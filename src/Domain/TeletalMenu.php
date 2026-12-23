@@ -12,6 +12,15 @@ final readonly class TeletalMenu
     {
     }
 
+    /** @return list<int> the days with something to order, the first one first */
+    public function days(): array
+    {
+        $days = array_unique(array_map(static fn (TeletalDish $dish): int => $dish->day, $this->dishes));
+        sort($days);
+
+        return $days;
+    }
+
     public function has(int $day, string $code): bool
     {
         return array_any(

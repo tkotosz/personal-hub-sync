@@ -310,11 +310,12 @@ final class AdminGraphQLEndpointTest extends TestCase
     public function testTheWeeksOfTeletalAndTheMenuOfOneAreAnswered(): void
     {
         $list = StandIn::giving(new TeletalMenus([new TeletalMenu(new TeletalWeek(2027, 1), 'v1', [
-            new TeletalDish(1, 'A1', 'Bean soup', true, 900, 'Soups', 'Soups', TeletalDishType::Soup),
             new TeletalDish(6, 'Q', 'Menu 2', false, 2100, 'Menus', 'Menu 2', null),
+            new TeletalDish(1, 'A1', 'Bean soup', true, 900, 'Soups', 'Soups', TeletalDishType::Soup),
+            new TeletalDish(1, 'A2', 'Pea soup', true, 950, 'Soups', 'Soups', TeletalDishType::Soup),
         ])]));
         $answer = self::send(self::query(
-            '{ syncTeletalWeeks { weeks { week dishCount } source { name } }'
+            '{ syncTeletalWeeks { weeks { week dishCount days } source { name } }'
             . ' syncTeletalMenu(week: "2027-W01") { day code name named price category menuName type } }',
         ), [
             ListTeletalMenus::class => $list,
@@ -324,14 +325,16 @@ final class AdminGraphQLEndpointTest extends TestCase
         self::assertEquals(new TeletalMenusQuery('2027-W01'), $list->received());
         self::assertSame(['data' => [
             'syncTeletalWeeks' => [
-                'weeks' => [['week' => '2027-W01', 'dishCount' => 2]],
+                'weeks' => [['week' => '2027-W01', 'dishCount' => 3, 'days' => [1, 6]]],
                 'source' => ['name' => 'telex'],
             ],
             'syncTeletalMenu' => [
-                ['day' => 1, 'code' => 'A1', 'name' => 'Bean soup', 'named' => true, 'price' => 900,
-                    'category' => 'Soups', 'menuName' => 'Soups', 'type' => 'SOUP'],
                 ['day' => 6, 'code' => 'Q', 'name' => 'Menu 2', 'named' => false, 'price' => 2100,
                     'category' => 'Menus', 'menuName' => 'Menu 2', 'type' => null],
+                ['day' => 1, 'code' => 'A1', 'name' => 'Bean soup', 'named' => true, 'price' => 900,
+                    'category' => 'Soups', 'menuName' => 'Soups', 'type' => 'SOUP'],
+                ['day' => 1, 'code' => 'A2', 'name' => 'Pea soup', 'named' => true, 'price' => 950,
+                    'category' => 'Soups', 'menuName' => 'Soups', 'type' => 'SOUP'],
             ],
         ]], Responses::json($answer));
     }

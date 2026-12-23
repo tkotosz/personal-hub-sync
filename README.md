@@ -425,8 +425,9 @@ what it costs. Photos, calories, ingredients and allergens stand only on Teletá
 - **Allergens** are null when they are not known for sure: a list is missing, or has a name nobody knows. They come from
   the lists and from the ingredients in bold; the words are in `AllergenWords`.
 
-`syncTeletalWeeks` lists the weeks with a menu, `syncTeletalMenu(week: "2027-W01")` gives one: each line by day, with its
-price in forints. A weekend line has a price but no name (`named: false`). A week over (Monday in Budapest) is dropped.
+`syncTeletalWeeks` lists the weeks with a menu and the days each has something for. `syncTeletalMenu(week: "2027-W01")`
+gives one: each line by day, with its price in forints. A weekend line has a price but no name (`named: false`). A week
+over (Monday in Budapest) is dropped.
 
 The dishes, prices and photos are Teletál's: keep them out of this repository and off public pages. The tests use
 invented ones.
