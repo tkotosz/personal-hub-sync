@@ -377,6 +377,8 @@ final class StoresTest extends TestCase
             'Gone (HTTP 404)',
             'Change the URL.',
         ));
+        // the outbox orders by the millisecond: in the same one the two would come in any order
+        usleep(2000);
         $pdo->beginTransaction();
         $announcements->recovered($telex);
         self::assertTrue($pdo->inTransaction(), 'the transaction open goes on');
