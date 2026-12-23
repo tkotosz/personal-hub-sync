@@ -6,6 +6,7 @@ use App\Tests\Application\AddFeedContext;
 use App\Tests\Application\AskFetchContext;
 use App\Tests\Application\ChangeSourceContext;
 use App\Tests\Application\DeleteFeedContext;
+use App\Tests\Application\FetchCinemaScheduleContext;
 use App\Tests\Application\FetchImdbContext;
 use App\Tests\Application\FetchMyAnimeListContext;
 use App\Tests\Application\FetchSourceContext;
@@ -35,6 +36,7 @@ return new Config()->withProfile(
             ChangeSourceContext::class,
             DeleteFeedContext::class,
             FindDueSourcesContext::class,
+            FetchCinemaScheduleContext::class,
             FetchImdbContext::class,
             FetchMyAnimeListContext::class,
             FetchSteamContext::class,

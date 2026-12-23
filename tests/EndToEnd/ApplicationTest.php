@@ -8,6 +8,7 @@ use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Tests\TestContainer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Turnout\Testing\Requests;
 use Turnout\Testing\Responses;
@@ -36,17 +37,28 @@ final class ApplicationTest extends TestCase
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
 
-    public function testTmdbStartsOffAndFetchNowQueuesItWithoutAnnouncing(): void
+    /** @return iterable<string, array{string, string, ?string}> */
+    public static function calendars(): iterable
     {
+        yield 'the US, from TMDB' => ['US', 'TMDB', 'tmdb'];
+        yield 'Hungary, from its distributors' => ['HU', 'HUCINEMA', null];
+    }
+
+    #[DataProvider('calendars')]
+    public function testACountrysCalendarStartsOffAndFetchNowQueuesIt(
+        string $region,
+        string $kind,
+        ?string $connection,
+    ): void {
         $kernel = TestContainer::kernel();
         $calendar = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
-            'query' => '{ syncReleases(region: HU, first: 5) { source { id enabled connection kind }'
+            'query' => "{ syncReleases(region: $region, first: 5) { source { id enabled connection kind }"
                 . ' totalCount refreshedAt failed } }',
         ])));
         $id = self::at($calendar, 'data', 'syncReleases', 'source', 'id');
         self::assertIsString($id);
         self::assertSame(['data' => ['syncReleases' => [
-            'source' => ['id' => $id, 'enabled' => false, 'connection' => 'tmdb', 'kind' => 'TMDB'],
+            'source' => ['id' => $id, 'enabled' => false, 'connection' => $connection, 'kind' => $kind],
             'totalCount' => 0, 'refreshedAt' => null, 'failed' => false,
         ]]], $calendar);
         $queued = Responses::json($kernel->handle(Requests::json('/graphql/admin', [

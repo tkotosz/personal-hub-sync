@@ -18,9 +18,12 @@ use function Safe\json_decode;
 use function Safe\preg_match;
 use function Safe\strtotime;
 
-/** A single sequential pass. Only the two regional projections leave the client. */
+/** A single sequential pass. Only the regional projections leave the client. */
 final class TmdbClient
 {
+    /** the countries TMDB's calendar is for; Hungary's comes from its distributors (`CinemaSchedule`) */
+    private const array REGIONS = ['US'];
+
     private int $remaining;
     private float $deadline;
     private ?FetchProblem $stop = null;
@@ -42,16 +45,16 @@ final class TmdbClient
         } catch (NoCredential) {
             $token = '';
         } catch (ConnectionsUnavailable) {
-            return array_fill_keys(['HU', 'US'], new FetchProblem('Connections unavailable', 'Retry later.'));
+            return array_fill_keys(self::REGIONS, new FetchProblem('Connections unavailable', 'Retry later.'));
         }
         if ($token === '') {
-            return array_fill_keys(['HU', 'US'], self::credentials());
+            return array_fill_keys(self::REGIONS, self::credentials());
         }
         $from = $start->format('Y-m-d');
         $until = $start->modify('+29 days')->format('Y-m-d');
         $details = [];
         $result = [];
-        foreach (['HU', 'US'] as $region) {
+        foreach (self::REGIONS as $region) {
             if ($this->stop !== null) {
                 $result[$region] = $this->stop;
                 continue;

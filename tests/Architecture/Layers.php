@@ -103,6 +103,8 @@ final class Layers
                 Selector::inNamespace('PersonalHub\Sdk\Connections'),
                 Selector::classname(Closure::class),
                 Selector::classname(LogicException::class),
+                // the cinema schedule, an Excel file
+                Selector::inNamespace('PhpOffice\PhpSpreadsheet'),
                 // feeds read from the web and parsed (no entity expanded, nothing loaded while parsing)
                 Selector::inNamespace('Symfony\Contracts\HttpClient'),
                 Selector::classname(DOMDocument::class),

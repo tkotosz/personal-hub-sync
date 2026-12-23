@@ -7,6 +7,7 @@ namespace App\Infrastructure\InMemory;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
+use App\Domain\CinemaSchedule;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\Goodreads;
@@ -75,6 +76,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(YouTube::SOURCE_ID, 'youtube', SourceKind::YouTube, 1000, $at);
         $this->addOne(Tmdb::SOURCE_ID, 'tmdb', SourceKind::Tmdb, 1, $at);
         $this->addOne(Takeouts::SOURCE_ID, 'takeout', SourceKind::Takeout, 30, $at);
+        $this->addOne(CinemaSchedule::SOURCE_ID, 'hucinema', SourceKind::HuCinema, 200, $at);
     }
 
     /** @param non-empty-string $id */
@@ -84,6 +86,7 @@ final class InMemorySources implements Sources, ListedSources
         $interval = FetchInterval::from(match ($kind) {
             SourceKind::NCore => 900,
             SourceKind::YouTube => 7200,
+            SourceKind::HuCinema => 43200,
             default => 86400,
         });
         $keepCount = KeepCount::from($keep);
@@ -102,7 +105,7 @@ final class InMemorySources implements Sources, ListedSources
             $keepCount,
             null,
             ItemLink::Link,
-            $kind === SourceKind::Takeout,
+            in_array($kind, [SourceKind::Takeout, SourceKind::HuCinema], true),
             $at,
         );
     }

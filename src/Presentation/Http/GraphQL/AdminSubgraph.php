@@ -38,7 +38,6 @@ use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceNameTaken;
 use App\Domain\SourceNotFound;
-use App\Domain\Tmdb;
 use App\Domain\YouTube;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -125,7 +124,7 @@ final class AdminSubgraph
 
         return [
             'nodes' => $nodes,
-            'source' => $this->source(Tmdb::SOURCE_ID),
+            'source' => $this->source($calendar->sourceId),
             'totalCount' => count($films),
             'missingIds' => count(array_filter($films, static fn (array $film): bool => $film['imdbId'] === null)),
             'refreshedAt' => self::time($calendar->refreshedAt),
@@ -334,7 +333,7 @@ final class AdminSubgraph
             $shown instanceof ListedSource
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
-                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube],
+                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema],
                 true,
             ))
         ) {

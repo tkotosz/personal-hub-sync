@@ -20,6 +20,8 @@ enum SyncSourceKind {
   "The Google Takeouts in the owner's Google Drive (coded; needs the Google Drive connection): each is an export, moved into the hub's photos/imports/."
   TAKEOUT
   TMDB
+  "The Hungarian cinema calendar (coded; no connection), from the film distributors' weekly schedule: each new film, moved date and opening within 7 days is an item."
+  HUCINEMA
   IMDBDISCOVERY
   YOUTUBE
 }
@@ -179,7 +181,7 @@ type FetchSyncSourcePayload {
   newExports: [SyncExport!]!
   "Whether they were announced (sync.item.received, sync.export.received): not on the source's first fetch."
   announced: Boolean!
-  "Goodreads and IMDb exports, discovery scans, YouTube checks and TMDB refreshes run in the background."
+  "Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes and the Hungarian cinema schedule run in the background."
   queued: Boolean!
   "Why the fetch failed; null when it worked."
   problem: SyncProblem
@@ -214,13 +216,16 @@ input UpdateSyncSourceInput {
 enum SyncRegion { HU US }
 
 type SyncOpening {
-  tmdbId: ID!
+  "Null for Hungary, whose openings come from the distributors' schedule."
+  tmdbId: ID
   title: String!
   originalTitle: String!
   genres: [String!]!
   imdbId: String
   day: String!
   limited: Boolean!
+  "The film's distributor, for Hungary only."
+  distributor: String
 }
 
 type SyncOpeningConnection {
@@ -235,7 +240,7 @@ type SyncOpeningConnection {
 }
 
 type Query {
-  "Regional cinema openings, inclusive YYYY-MM-DD bounds within the current Budapest calendar."
+  "Cinema openings of a country from this Budapest week on, inclusive YYYY-MM-DD bounds: HU as far as the distributors plan (more than a year), US 30 days."
   syncReleases(region: SyncRegion!, from: String, through: String, first: Int = 20, after: String): SyncOpeningConnection!
   "The sources, oldest first."
   syncSources(first: Int = 20, after: String): SyncSourceConnection!
@@ -256,7 +261,7 @@ type Mutation {
   updateSyncSource(input: UpdateSyncSourceInput!): SyncSourcePayload!
   "Stops following a feed and deletes every item kept from it."
   deleteSyncFeed(id: ID!): SyncSourcePayload!
-  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks and TMDB refreshes are queued."
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes and the Hungarian cinema schedule are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

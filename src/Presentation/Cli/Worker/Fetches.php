@@ -90,7 +90,7 @@ final readonly class Fetches
             if ($discovery !== null) {
                 continue;
             }
-            if ($source->kind === SourceKind::Goodreads && $worker !== null) {
+            if (in_array($source->kind, [SourceKind::Goodreads, SourceKind::HuCinema], true) && $worker !== null) {
                 $this->scan($source, $worker);
                 continue;
             }
