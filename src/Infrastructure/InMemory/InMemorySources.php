@@ -20,7 +20,6 @@ use App\Domain\SourceKind;
 use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Domain\Takeouts;
-use App\Domain\Teletal;
 use App\Domain\Tmdb;
 use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
@@ -83,7 +82,6 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(CinemaSchedule::SOURCE_ID, 'hucinema', SourceKind::HuCinema, 200, $at);
         $this->addOne(AnimeStore::SOURCE_ID, 'anime', SourceKind::Anime, 200, $at);
         $this->addOne(WaitedMovies::SOURCE_ID, 'movies', SourceKind::Movies, 200, $at);
-        $this->addOne(Teletal::SOURCE_ID, 'teletal', SourceKind::Teletal, 200, $at);
         $this->addOne(MangaStore::SOURCE_ID, 'manga', SourceKind::Manga, 200, $at);
     }
 

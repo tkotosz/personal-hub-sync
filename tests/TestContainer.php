@@ -34,8 +34,6 @@ use App\Domain\Source;
 use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Takeouts;
-use App\Domain\Teletal;
-use App\Domain\TeletalStore;
 use App\Domain\Tmdb;
 use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
@@ -60,8 +58,6 @@ use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\InMemory\InMemorySteam;
 use App\Infrastructure\InMemory\InMemoryTakeouts;
-use App\Infrastructure\InMemory\InMemoryTeletal;
-use App\Infrastructure\InMemory\InMemoryTeletalStore;
 use App\Infrastructure\InMemory\InMemoryWaitedMovies;
 use App\Tests\Support\TestClock;
 use PDO;
@@ -114,7 +110,6 @@ final class TestContainer
         $takeouts = new InMemoryTakeouts($clock);
         $cinemaFilms = new InMemoryCinemaFilms();
         $cinemaSchedule = new InMemoryCinemaSchedule();
-        $teletal = new InMemoryTeletal();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -168,9 +163,6 @@ final class TestContainer
             CinemaFilms::class => $cinemaFilms,
             InMemoryCinemaSchedule::class => $cinemaSchedule,
             CinemaSchedule::class => $cinemaSchedule,
-            TeletalStore::class => new InMemoryTeletalStore(),
-            InMemoryTeletal::class => $teletal,
-            Teletal::class => $teletal,
             Tmdb::class => new class implements Tmdb {
                 public function refresh(): null
                 {
