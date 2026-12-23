@@ -22,7 +22,7 @@ use RuntimeException;
  * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads,
  * Takeouts by `ReadTakeout`, the Hungarian cinema schedule by `ReadCinemaSchedule`,
  * the owner's anime among the uploads kept by `ReadAnime`, the movies on the owner's watchlist by `ReadMovies`,
- * the chapters of the manga being read by `ReadManga`, Teletál's weekly menus by `ReadTeletal`.
+ * the chapters of the manga being read by `ReadManga`.
  */
 final readonly class ReadSource
 {
@@ -41,7 +41,6 @@ final readonly class ReadSource
         private ReadAnime $anime,
         private ReadMovies $movies,
         private ReadManga $manga,
-        private ReadTeletal $teletal,
     ) {
     }
 
@@ -66,7 +65,6 @@ final readonly class ReadSource
             SourceKind::Anime => ($this->anime)($source),
             SourceKind::Movies => ($this->movies)($source),
             SourceKind::Manga => ($this->manga)($source),
-            SourceKind::Teletal => ($this->teletal)(),
         });
     }
 }

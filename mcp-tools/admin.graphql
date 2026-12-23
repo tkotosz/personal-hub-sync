@@ -2,7 +2,7 @@
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
 query SyncSources($first: Int = 50, $after: String)
-@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb and Goodreads accounts), oldest first: each with its id, name, kind (FEED, YOUTUBE, NCORE, IMDBDISCOVERY, HUCINEMA, ANIME, MOVIES, MANGA, TELETAL, MYANIMELIST and STEAM give items, IMDB, GOODREADS and TAKEOUT give exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
+@mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb and Goodreads accounts), oldest first: each with its id, name, kind (FEED, YOUTUBE, NCORE, IMDBDISCOVERY, HUCINEMA, ANIME, MOVIES, MANGA, MYANIMELIST and STEAM give items, IMDB, GOODREADS and TAKEOUT give exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
       id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked youtubeStatus { identity name count refreshedAt incomplete interval } discoveryStats { movies changes seconds scans }

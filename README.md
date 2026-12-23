@@ -81,9 +81,6 @@ A source is read by an adapter of its kind. These adapters are available.
 - **Manga** (`manga`, coded, off until switched on, no connection): new chapters of the manga the owner is reading,
   from MangaUpdates. See "Manga" below.
 
-- **Teletál** (`teletal`, coded, off until switched on, no connection): the weekly menus of Teletál, a Hungarian meal
-  delivery. See "Teletál's menus" below.
-
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
 days; 30 minutes by default), and keeps its newest `keep` items (1 to 1000; 200 by default) and
@@ -452,27 +449,3 @@ Hungary or on nCore, two requests a movie. Not told are:
 It looks once an hour. To look as soon as something came in, a rule on `sync.item.received` from `ncore` or `hucinema`
 and on `sync.export.received` from `imdb` calls `sync_fetch_now` for it. The fetch is queued and made in one
 transaction, as for `anime`.
-
-## Teletál's menus
-
-The coded source `teletal` keeps what can be ordered from Teletál (teletal.hu) in this week and the next four, for the
-lunch planner in the admin app. Teletál publishes each week's menu as a spreadsheet; it says what a dish is called and
-what it costs. Photos, calories, ingredients and allergens stand only on Teletál's page for one dish.
-
-- **Menus:** looked at once a day, one request a week. Teletál does not send a file again while its version (the ETag) is
-  the known one. The main worker makes the fetch, Fetch now too, in one transaction. A week not published yet is no
-  problem. A file that can't be read is one: the week's last good menu stays, and the other weeks are read.
-- **A new week is an item**, announced as `sync.item.received`: `sourceItemId` and the field `week` are the week
-  (`2027-W01`), `dishes` is how many lines it has. The first fetch announces nothing, and a changed menu neither.
-- **Details:** asked of Teletál when somebody looks at a dish (`syncTeletalDetails`), never by the daily fetch, because one
-  page takes Teletál 2 to 10 seconds. One dish at a time, whoever asks (a lock in PostgreSQL). They are kept until the
-  week is over or its menu changes. A problem is not kept: asking again tries again.
-- **Allergens** are null when they are not known for sure: a list is missing, or has a name nobody knows. They come from
-  the lists and from the ingredients in bold; the words are in `AllergenWords`.
-
-`syncTeletalWeeks` lists the weeks with a menu and the days each has something for. `syncTeletalMenu(week: "2027-W01")`
-gives one: each line by day, with its price in forints. A weekend line has a price but no name (`named: false`). A week
-over (Monday in Budapest) is dropped.
-
-The dishes, prices and photos are Teletál's: keep them out of this repository and off public pages. The tests use
-invented ones.

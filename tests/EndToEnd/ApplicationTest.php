@@ -6,7 +6,6 @@ namespace App\Tests\EndToEnd;
 
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
-use App\Domain\Teletal;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Tests\TestContainer;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -69,27 +68,6 @@ final class ApplicationTest extends TestCase
         self::assertSame(['data' => ['fetchSyncSource' => [
             'queued' => true, 'announced' => false, 'source' => ['fetchAsked' => true],
         ]]], $queued);
-    }
-
-    public function testTeletalStartsOffWithoutMenusAndFetchNowQueuesIt(): void
-    {
-        $kernel = TestContainer::kernel();
-        $weeks = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
-            'query' => '{ syncTeletalWeeks { weeks { week } source { id enabled connection kind } }'
-                . ' syncTeletalMenu(week: "2026-W51") { code } }',
-        ])));
-        $id = Teletal::SOURCE_ID;
-        self::assertSame(['data' => [
-            'syncTeletalWeeks' => ['weeks' => [], 'source' => [
-                'id' => $id, 'enabled' => false, 'connection' => null, 'kind' => 'TELETAL',
-            ]],
-            'syncTeletalMenu' => null,
-        ]], $weeks);
-        $queued = Responses::json($kernel->handle(Requests::json('/graphql/admin', [
-            'query' => 'mutation($id: ID!) { fetchSyncSource(id: $id) { queued } }',
-            'variables' => ['id' => $id],
-        ])));
-        self::assertSame(['data' => ['fetchSyncSource' => ['queued' => true]]], $queued);
     }
 
     public function testAFeedAddedAndFetchedIsReadBack(): void

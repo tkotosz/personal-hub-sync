@@ -29,7 +29,6 @@ enum SyncSourceKind {
   "The manga the owner is reading on MyAnimeList (coded; no connection), looked for on MangaUpdates: every new chapter in English."
   MANGA
   "The weekly menus of Teletál, a meal delivery (coded; no connection): this week's and the next four, each an item once it is published."
-  TELETAL
   IMDBDISCOVERY
   YOUTUBE
 }
@@ -371,93 +370,7 @@ type SyncMangaPayload {
   manga: SyncManga
   userErrors: [UserError!]!
 }
-type SyncTeletalWeeks {
-  "The weeks with a menu, the first one first: this one and the later ones."
-  weeks: [SyncTeletalWeek!]!
-  "The source the menus come from: whether it is on, and how its fetches go."
-  source: SyncSource!
-}
-type SyncTeletalWeek {
-  "An ISO week: 2027-W01."
-  week: String!
-  "How many lines can be ordered in it, each day's counted."
-  dishCount: Int!
-  "The days its menu has something for, in order. 1: Monday, 7: Sunday."
-  days: [Int!]!
-}
-"What a line of the menu is; a set menu has none."
-enum SyncTeletalDishType {
-  SOUP
-  BREAKFAST
-  COLD
-  MAIN
-  PICKLE
-  BREAD
-  DESSERT
-  DRINK
-}
-"A line of Teletál's menu that can be ordered on a day."
-type SyncTeletalDish {
-  "1: Monday, 7: Sunday."
-  day: Int!
-  code: String!
-  "The dish; of a set menu its courses, joined with \" / \"."
-  name: String!
-  "False when the menu gives no name (weekends): then `name` is the menu's."
-  named: Boolean!
-  "Forints."
-  price: Int!
-  category: String!
-  menuName: String!
-  type: SyncTeletalDishType
-}
-enum SyncTeletalCourseKind {
-  SOUP
-  MAIN
-  SIDE
-  DESSERT
-}
-enum SyncAllergen {
-  GLUTEN
-  CRUSTACEANS
-  EGG
-  FISH
-  PEANUT
-  SOY
-  MILK
-  NUTS
-  CELERY
-  MUSTARD
-  SESAME
-  SULFITES
-  LUPIN
-  MOLLUSKS
-}
-type SyncTeletalCourse {
-  name: String!
-  kcal: Float!
-  kind: SyncTeletalCourseKind
-  "Its photo at Teletál."
-  photo: String
-  "Null when they are not known for sure; empty only when it has none."
-  allergens: [SyncAllergen!]
-  ingredients: String
-}
-"What Teletál's page for a dish says."
-type SyncTeletalDetails {
-  "Of the whole dish; null when it is not known."
-  kcal: Float
-  courses: [SyncTeletalCourse!]!
-  "Why Teletál gave no details now; null when it did. Asking again may work."
-  problem: String
-}
 type Query {
-  "The weeks Teletál's menu is known for."
-  syncTeletalWeeks: SyncTeletalWeeks!
-  "What can be ordered in a week (2027-W01), by day; null when its menu is not known."
-  syncTeletalMenu(week: String!): [SyncTeletalDish!]
-  "The details of one dish on the menu (day 1: Monday); null when it is not on it. The first time Teletál is asked, one dish at a time: that takes 2 to 10 seconds."
-  syncTeletalDetails(week: String!, day: Int!, code: String!): SyncTeletalDetails
   "The movies waited for: those on the owner's IMDb watchlist, by title."
   syncWaitedMovies: [SyncWaitedMovie!]!
   "The manga the owner is reading, by title."
