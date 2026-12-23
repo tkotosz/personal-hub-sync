@@ -8,8 +8,8 @@ use DateTimeImmutable;
 
 /**
  * A movie on the owner's IMDb watchlist: as IMDb lists it, the titles it is looked for by, when it opens in Hungary,
- * and the first upload found. The day and the title it has in the cinema calendar are remembered, as a film leaves the
- * calendar once it has opened, and its upload comes later.
+ * the first upload found, and its trailers. The day and the title it has in the cinema calendar are remembered, as a
+ * film leaves the calendar once it has opened, and its upload comes later.
  */
 final readonly class WaitedMovie
 {
@@ -34,6 +34,7 @@ final readonly class WaitedMovie
         public ?string $cinemaTitle = null,
         public ?string $release = null,
         public ?string $releaseUrl = null,
+        public SeenTrailers $trailers = new SeenTrailers(),
     ) {
     }
 
@@ -63,6 +64,7 @@ final readonly class WaitedMovie
             $before->cinemaTitle,
             $before->release,
             $before->releaseUrl,
+            $before->trailers,
         );
     }
 
@@ -109,6 +111,7 @@ final readonly class WaitedMovie
             $this->cinemaTitle,
             $this->release,
             $this->releaseUrl,
+            $this->trailers,
         );
     }
 
@@ -139,6 +142,7 @@ final readonly class WaitedMovie
             $film->hungarianTitle ?? $this->cinemaTitle,
             $this->release,
             $this->releaseUrl,
+            $this->trailers,
         );
     }
 
@@ -156,6 +160,36 @@ final readonly class WaitedMovie
             $this->cinemaTitle,
             $upload->title,
             $upload->url,
+            $this->trailers,
+        );
+    }
+
+    /**
+     * Whether its trailers are to be looked up: once for any movie, then as long as it can't be seen, in a cinema in
+     * Hungary or at home.
+     */
+    public function needsTrailers(DateTimeImmutable $now, string $today): bool
+    {
+        $isAwaited = $this->release === null && ($this->opensOn === null || $this->opensOn > $today);
+
+        return $this->trailers->at === null || ($isAwaited && $this->trailers->areOld($now));
+    }
+
+    public function withTrailers(SeenTrailers $trailers): self
+    {
+        return new self(
+            $this->imdbId,
+            $this->title,
+            $this->originalTitle,
+            $this->year,
+            $this->hungarianTitle,
+            $this->names,
+            $this->titlesAt,
+            $this->opensOn,
+            $this->cinemaTitle,
+            $this->release,
+            $this->releaseUrl,
+            $trailers,
         );
     }
 

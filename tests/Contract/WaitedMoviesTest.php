@@ -15,9 +15,11 @@ use App\Domain\MovieName;
 use App\Domain\MovieUpload;
 use App\Domain\MovieUploads;
 use App\Domain\ScheduledFilm;
+use App\Domain\SeenTrailers;
 use App\Domain\Source;
 use App\Domain\SourceName;
 use App\Domain\Sources;
+use App\Domain\Trailer;
 use App\Domain\WaitedMovie;
 use App\Domain\WaitedMovies;
 use App\Infrastructure\InMemory\InMemoryItems;
@@ -87,6 +89,10 @@ final class WaitedMoviesTest extends TestCase
             'Sárkányok',
             'Paper.Kites.2026.1080p.HuN-GROUP',
             'https://ncore.example/1',
+            new SeenTrailers([
+                new Trailer('made-up-001', 'Trailer', 'en', new DateTimeImmutable('2026-11-01T14:00:00Z'), false),
+                new Trailer('made-up-002', 'Előzetes', 'hu', new DateTimeImmutable('2026-11-02T14:00:00Z'), true),
+            ], new DateTimeImmutable('2026-12-20T11:00:00.5Z')),
         );
         $store->replace([$bare, $whole]);
         self::assertEquals([$whole, $bare], $store->all());

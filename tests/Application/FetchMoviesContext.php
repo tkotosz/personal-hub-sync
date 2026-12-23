@@ -6,6 +6,7 @@ namespace App\Tests\Application;
 
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryMovieTitles;
+use App\Infrastructure\InMemory\InMemoryMovieTrailers;
 use App\Tests\Support\Named;
 use Behat\Behat\Context\Context;
 use Behat\Step\Then;
@@ -14,8 +15,11 @@ use Webmozart\Assert\Assert;
 /** The steps of fetching the `movies` source (features/fetch_movies.feature): what its last fetch told and asked. */
 final readonly class FetchMoviesContext implements Context
 {
-    public function __construct(private InMemoryItems $items, private InMemoryMovieTitles $titles)
-    {
+    public function __construct(
+        private InMemoryItems $items,
+        private InMemoryMovieTitles $titles,
+        private InMemoryMovieTrailers $trailers,
+    ) {
     }
 
     #[Then('of the movies :titles is told')]
@@ -38,5 +42,11 @@ final readonly class FetchMoviesContext implements Context
     public function titlesWereAskedForOf(string $movies): void
     {
         Assert::same($this->titles->asked, Named::titles($movies));
+    }
+
+    #[Then('trailers were asked for of :movies')]
+    public function trailersWereAskedForOf(string $movies): void
+    {
+        Assert::same($this->trailers->asked, Named::titles($movies));
     }
 }

@@ -23,6 +23,7 @@ use App\Domain\IncomingExports;
 use App\Domain\IncomingItems;
 use App\Domain\Items;
 use App\Domain\MovieTitles;
+use App\Domain\MovieTrailers;
 use App\Domain\MovieUploads;
 use App\Domain\MyAnimeList;
 use App\Domain\NCore;
@@ -47,6 +48,7 @@ use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryMovieTitles;
+use App\Infrastructure\InMemory\InMemoryMovieTrailers;
 use App\Infrastructure\InMemory\InMemoryMovieUploads;
 use App\Infrastructure\InMemory\InMemoryMyAnimeList;
 use App\Infrastructure\InMemory\InMemoryNCore;
@@ -101,6 +103,7 @@ final class TestContainer
         $announcements = new InMemoryAnnouncements();
         $myAnimeList = new InMemoryMyAnimeList();
         $movieTitles = new InMemoryMovieTitles();
+        $movieTrailers = new InMemoryMovieTrailers();
         $steam = new InMemorySteam();
         $ncore = new InMemoryNCore();
         $takeouts = new InMemoryTakeouts($clock);
@@ -147,6 +150,8 @@ final class TestContainer
             MovieUploads::class => new InMemoryMovieUploads($items),
             InMemoryMovieTitles::class => $movieTitles,
             MovieTitles::class => $movieTitles,
+            InMemoryMovieTrailers::class => $movieTrailers,
+            MovieTrailers::class => $movieTrailers,
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,
