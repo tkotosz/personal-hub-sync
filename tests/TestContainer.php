@@ -22,6 +22,8 @@ use App\Domain\Imdb;
 use App\Domain\IncomingExports;
 use App\Domain\IncomingItems;
 use App\Domain\Items;
+use App\Domain\MovieTitles;
+use App\Domain\MovieUploads;
 use App\Domain\MyAnimeList;
 use App\Domain\NCore;
 use App\Domain\Notices;
@@ -30,6 +32,7 @@ use App\Domain\Sources;
 use App\Domain\Steam;
 use App\Domain\Takeouts;
 use App\Domain\Tmdb;
+use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
 use App\Infrastructure\InMemory\InMemoryAnimeStore;
 use App\Infrastructure\InMemory\InMemoryAnimeUploads;
@@ -41,12 +44,15 @@ use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
+use App\Infrastructure\InMemory\InMemoryMovieTitles;
+use App\Infrastructure\InMemory\InMemoryMovieUploads;
 use App\Infrastructure\InMemory\InMemoryMyAnimeList;
 use App\Infrastructure\InMemory\InMemoryNCore;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Infrastructure\InMemory\InMemorySteam;
 use App\Infrastructure\InMemory\InMemoryTakeouts;
+use App\Infrastructure\InMemory\InMemoryWaitedMovies;
 use App\Tests\Support\TestClock;
 use PDO;
 use Psr\Clock\ClockInterface;
@@ -90,6 +96,7 @@ final class TestContainer
         $notices = new InMemoryNotices();
         $announcements = new InMemoryAnnouncements();
         $myAnimeList = new InMemoryMyAnimeList();
+        $movieTitles = new InMemoryMovieTitles();
         $steam = new InMemorySteam();
         $ncore = new InMemoryNCore();
         $takeouts = new InMemoryTakeouts($clock);
@@ -131,6 +138,10 @@ final class TestContainer
             MyAnimeList::class => $myAnimeList,
             AnimeStore::class => new InMemoryAnimeStore(),
             AnimeUploads::class => new InMemoryAnimeUploads($items),
+            WaitedMovies::class => new InMemoryWaitedMovies(),
+            MovieUploads::class => new InMemoryMovieUploads($items),
+            InMemoryMovieTitles::class => $movieTitles,
+            MovieTitles::class => $movieTitles,
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,

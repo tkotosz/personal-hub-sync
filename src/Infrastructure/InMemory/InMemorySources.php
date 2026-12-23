@@ -20,6 +20,7 @@ use App\Domain\SourceName;
 use App\Domain\Sources;
 use App\Domain\Takeouts;
 use App\Domain\Tmdb;
+use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
@@ -63,7 +64,7 @@ final class InMemorySources implements Sources, ListedSources
     /**
      * The coded sources as the migrations add them (`migrations/003-exports.sql`,
      * `004-myanimelist.sql`, `005-steam.sql`): off, daily; `imdb` keeping 30 exports, `myanimelist`
-     * and `steam` 1000 versions. Added by 006, nCore keeps 200 releases and runs every 15 minutes.
+     * and `steam` 1000 versions. Added by 006, nCore keeps 1000 releases and runs every 15 minutes.
      * The tests' container adds them, as the database has them.
      */
     public function addCoded(DateTimeImmutable $at): void
@@ -71,7 +72,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne('01a28000-0000-7000-8000-000000000001', 'imdb', SourceKind::Imdb, 30, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000002', 'myanimelist', SourceKind::MyAnimeList, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000003', 'steam', SourceKind::Steam, 1000, $at);
-        $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 200, $at);
+        $this->addOne('01a28000-0000-7000-8000-000000000004', 'ncore', SourceKind::NCore, 1000, $at);
         $this->addOne('01a28000-0000-7000-8000-000000000005', 'imdbdiscovery', SourceKind::Discovery, 200, $at);
         $this->addOne(Goodreads::SOURCE_ID, 'goodreads', SourceKind::Goodreads, 30, $at);
         $this->addOne(YouTube::SOURCE_ID, 'youtube', SourceKind::YouTube, 1000, $at);
@@ -79,6 +80,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(Takeouts::SOURCE_ID, 'takeout', SourceKind::Takeout, 30, $at);
         $this->addOne(CinemaSchedule::SOURCE_ID, 'hucinema', SourceKind::HuCinema, 200, $at);
         $this->addOne(AnimeStore::SOURCE_ID, 'anime', SourceKind::Anime, 200, $at);
+        $this->addOne(WaitedMovies::SOURCE_ID, 'movies', SourceKind::Movies, 200, $at);
     }
 
     /** @param non-empty-string $id */
@@ -89,7 +91,7 @@ final class InMemorySources implements Sources, ListedSources
             SourceKind::NCore => 900,
             SourceKind::YouTube => 7200,
             SourceKind::HuCinema => 43200,
-            SourceKind::MyAnimeList, SourceKind::Anime => 3600,
+            SourceKind::MyAnimeList, SourceKind::Anime, SourceKind::Movies => 3600,
             default => 86400,
         });
         $keepCount = KeepCount::from($keep);

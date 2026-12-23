@@ -9,7 +9,8 @@ namespace App\Domain;
  * items), or a coded adapter (`imdb`: its fetches give exports, files; `myanimelist` and
  * `steam`: items, one per change of a list entry or a game. nCore gives one item per movie or series upload; `takeout`:
  * exports, the Google Takeouts in the owner's Drive; `hucinema`: items, one per change of the Hungarian cinema
- * calendar; `anime`: items, the releases of the owner's anime among what `nyaa` brought in).
+ * calendar; `anime`: items, the releases of the owner's anime among what `nyaa` brought in; `movies`: items, the
+ * openings and the first uploads of the movies on the owner's IMDb watchlist).
  */
 enum SourceKind: string
 {
@@ -24,6 +25,7 @@ enum SourceKind: string
     case Takeout = 'takeout';
     case HuCinema = 'hucinema';
     case Anime = 'anime';
+    case Movies = 'movies';
     case Discovery = 'imdbdiscovery';
 
     /** Whether its fetches give exports (files) rather than items. */
@@ -41,7 +43,7 @@ enum SourceKind: string
             self::Goodreads => 'goodreads',
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',
-            self::Tmdb => 'tmdb',
+            self::Tmdb, self::Movies => 'tmdb',
             self::Steam => 'steam',
             self::NCore => 'ncore',
             self::Takeout => 'google-drive',

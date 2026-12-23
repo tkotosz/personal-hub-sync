@@ -8,9 +8,7 @@ use App\Domain\Anime;
 use App\Domain\AnimeListStatus;
 use App\Domain\AnimeStore;
 use App\Domain\ReleaseName;
-use Closure;
 use DateTimeImmutable;
-use JsonException;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -32,7 +30,7 @@ final readonly class PostgresAnimeStore implements AnimeStore
 
     public function replace(array $anime): void
     {
-        $this->atOnce(function () use ($anime): void {
+        AtOnce::change($this->pdo, 'The anime', function () use ($anime): void {
             $this->pdo->exec('DELETE FROM anime');
             $insert = $this->pdo->prepare(
                 'INSERT INTO anime (id, title, english_title, names, format, starts_on, ends_on, finished, list,'
@@ -78,7 +76,7 @@ final readonly class PostgresAnimeStore implements AnimeStore
 
     public function see(array $names, DateTimeImmutable $forgetBefore): void
     {
-        $this->atOnce(function () use ($names, $forgetBefore): void {
+        AtOnce::change($this->pdo, 'The anime', function () use ($names, $forgetBefore): void {
             $keep = $this->pdo->prepare(
                 'INSERT INTO anime_release_names AS known (name, anime_id, chosen, seen_at) VALUES (?, ?, false, ?)'
                 . ' ON CONFLICT (name) DO UPDATE SET seen_at = EXCLUDED.seen_at,'
@@ -94,7 +92,7 @@ final readonly class PostgresAnimeStore implements AnimeStore
 
     public function choose(string $name, int $animeId, DateTimeImmutable $at): void
     {
-        $this->atOnce(function () use ($name, $animeId, $at): void {
+        AtOnce::change($this->pdo, 'The anime', function () use ($name, $animeId, $at): void {
             $this->pdo->prepare(
                 'UPDATE anime_release_names SET chosen = false, anime_id = null WHERE chosen AND anime_id = ?',
             )->execute([$animeId]);
@@ -115,30 +113,6 @@ final readonly class PostgresAnimeStore implements AnimeStore
             return array_values(array_filter($query->fetchAll(PDO::FETCH_ASSOC), is_array(...)));
         } catch (PDOException $exception) {
             throw new RuntimeException('The anime could not be read: ' . $exception->getMessage(), 0, $exception);
-        }
-    }
-
-    /**
-     * All of the change or nothing, in the transaction that is open or in one of its own.
-     *
-     * @param Closure(): void $change
-     */
-    private function atOnce(Closure $change): void
-    {
-        $own = !$this->pdo->inTransaction();
-        try {
-            if ($own) {
-                $this->pdo->beginTransaction();
-            }
-            $change();
-            if ($own) {
-                $this->pdo->commit();
-            }
-        } catch (PDOException | JsonException $exception) {
-            if ($own && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw new RuntimeException('The anime could not be saved: ' . $exception->getMessage(), 0, $exception);
         }
     }
 

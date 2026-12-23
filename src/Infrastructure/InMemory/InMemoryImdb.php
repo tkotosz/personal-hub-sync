@@ -8,6 +8,7 @@ use App\Domain\FetchProblem;
 use App\Domain\Imdb;
 use App\Domain\ImdbCheck;
 use App\Domain\ImdbList;
+use App\Infrastructure\Imdb\WatchlistCsv;
 
 /**
  * The owner's IMDb account in memory: for the application tests, which say what the change check
@@ -60,5 +61,10 @@ final class InMemoryImdb implements Imdb
         $this->exported[] = $list->value;
 
         return $this->csv[$list->value];
+    }
+
+    public function movies(string $csv): ?array
+    {
+        return WatchlistCsv::movies($csv);
     }
 }

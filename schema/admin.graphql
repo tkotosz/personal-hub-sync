@@ -24,6 +24,8 @@ enum SyncSourceKind {
   HUCINEMA
   "The owner's anime among what the source nyaa brought in (coded; asks nothing outside): every new episode of one being watched, the first upload of one planned."
   ANIME
+  "The movies on the owner's IMDb watchlist (coded; their titles need the TMDB connection), found in the Hungarian cinema calendar and among what the source ncore brought in: each opening, 7 days before and on the day, and the first upload in Hungarian HD."
+  MOVIES
   IMDBDISCOVERY
   YOUTUBE
 }
@@ -282,7 +284,32 @@ type SyncAnimePayload {
   anime: SyncAnime
   userErrors: [UserError!]!
 }
+type SyncMovieName {
+  title: String!
+  "Another movie has this title too, or that is not known: only an upload with the right year counts."
+  needsYear: Boolean!
+}
+"A movie on the owner's IMDb watchlist, as last seen by the sources imdb and movies."
+type SyncWaitedMovie {
+  imdbId: ID!
+  "The Hungarian title where there is one."
+  title: String!
+  originalTitle: String!
+  year: Int
+  "The titles it is looked for by among the uploads."
+  names: [SyncMovieName!]!
+  "The day it opens or opened in Hungary (YYYY-MM-DD); null when the cinema calendar does not have it."
+  opensOn: String
+  "The first upload found in Hungarian HD; null while there is none."
+  release: String
+  "That upload's page."
+  releaseUrl: String
+  "Its page on IMDb."
+  url: String!
+}
 type Query {
+  "The movies waited for: those on the owner's IMDb watchlist, by title."
+  syncWaitedMovies: [SyncWaitedMovie!]!
   "Anime that start between two days (inclusive, YYYY-MM-DD), the first ones first; one known to the month only comes after that month's days. As far as MyAnimeList's next season goes, planned ones as far as they have a date."
   syncUpcomingAnime(from: String!, through: String!, list: SyncAnimeList, first: Int = 20, after: String): SyncAnimeConnection!
   syncUnmatchedAnime: SyncUnmatchedAnime!
@@ -309,7 +336,7 @@ type Mutation {
   deleteSyncFeed(id: ID!): SyncSourcePayload!
   "Says under which name an anime is uploaded, when it is not found by its titles; the next fetch of the source anime uses it."
   chooseSyncReleaseName(input: ChooseSyncReleaseNameInput!): SyncAnimePayload!
-  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule and the source anime are queued."
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule and the sources anime and movies are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

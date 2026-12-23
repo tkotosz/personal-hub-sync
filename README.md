@@ -24,7 +24,8 @@ A source is read by an adapter of its kind. These adapters are available.
   the ratings at least weekly; IMDb prepares an export for minutes (the ratings: about 3), the
   CSV is downloaded at once and written to `sync/imdb/exports/<time>-<ratings|watchlist>.csv` in
   the hub's files, recorded (the last `keep`) and announced as `sync.export.received`. Rules take
-  it to media. How IMDb's website API answers: `plans/imdb-spike-findings.md` in the project.
+  it to media. The movies on the watchlist are kept too, for the source `movies`. How IMDb's website API
+  answers: `plans/imdb-spike-findings.md` in the project.
 
 - **MyAnimeList** (`myanimelist`, coded, off until switched on): the owner's public anime and
   manga lists through MyAnimeList's API v2 with the owner's app's client id (`X-MAL-CLIENT-ID`; the
@@ -70,6 +71,10 @@ A source is read by an adapter of its kind. These adapters are available.
 
 - **Anime** (`anime`, coded, off until switched on, no connection): the owner's anime found among what the
   source `nyaa` brought in. See "Anime" below.
+
+- **Movies** (`movies`, coded, off until switched on): the movies on the owner's IMDb watchlist, found in the
+  Hungarian cinema calendar and among nCore's uploads. It needs the TMDB connection for their Hungarian titles.
+  See "Movies" below.
 
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
@@ -372,3 +377,30 @@ in one transaction: the items, their events and what is remembered change togeth
 
 `syncUpcomingAnime(from, through, list)` gives the anime that start, from the same data. An anime known to the
 month only comes after that month's days.
+
+## Movies
+
+The coded source `movies` compares the movies on the owner's IMDb watchlist (kept by the source `imdb`) with what
+other sources keep. Three things are items, announced as `sync.item.received`; the field `change` says which:
+
+- **`opens`:** it opens in Hungary within 7 days (`hucinema`), or fewer when it was put on the watchlist later.
+- **`cinema`:** it opens today. Both are told from 8:00 in Budapest. When the day moves, the new one is told again.
+- **`download`:** its first upload in the category `Film (HUN HD)` (`ncore`): 720p, 1080p or 4K. Later ones are not
+  told.
+
+    {"source":"movies","title":"Papírsárkányok: opens 2027-01-07","url":"https://www.imdb.com/title/tt9000001/",
+     "fields":{"change":["opens"],"imdbId":["tt9000001"],"movie":["Papírsárkányok"],
+               "originalTitle":["Paper Kites"],"year":["2026"],"day":["2027-01-07"],"days":["7"]}}
+
+A `cinema` has no `days`. A `download` has `release`, the upload's title, and its page as `url`.
+
+**In the calendar** a movie is found by its IMDb number, or by title and year for a film without one. **On nCore** it
+is found by its exact title, accents, capitals and punctuation aside. The titles come from TMDB, for a new movie
+at once and then weekly, and from the cinema calendar. A year in the upload's title has to fit, one off at most.
+Without a year, the title has to be of this movie only: TMDB is asked whether another one that is out has it. A wrong
+message is worse than none. `syncWaitedMovies` lists the movies with the titles looked for, the opening day and the
+upload found.
+
+It looks once an hour. To look as soon as something came in, a rule on `sync.item.received` from `ncore` or `hucinema`
+and on `sync.export.received` from `imdb` calls `sync_fetch_now` for it. The fetch is queued and made in one
+transaction, as for `anime`.
