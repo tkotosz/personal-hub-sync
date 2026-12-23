@@ -291,6 +291,18 @@ type SyncMovieName {
   "Another movie has this title too, or that is not known: only an upload with the right year counts."
   needsYear: Boolean!
 }
+"A trailer of a movie, on YouTube."
+type SyncTrailer {
+  "YouTube's id of the video."
+  video: ID!
+  name: String!
+  "ISO 639-1: en, hu."
+  language: String!
+  "When it was uploaded to YouTube."
+  publishedAt: DateTime!
+  "Its page on YouTube."
+  url: String!
+}
 "A movie on the owner's IMDb watchlist, as last seen by the sources imdb and movies."
 type SyncWaitedMovie {
   imdbId: ID!
@@ -306,6 +318,8 @@ type SyncWaitedMovie {
   release: String
   "That upload's page."
   releaseUrl: String
+  "Its trailers on TMDB, the newest first: the official ones in English and its own language, and the Hungarian ones. Looked up until it is in cinemas in Hungary or on nCore."
+  trailers: [SyncTrailer!]!
   "Its page on IMDb."
   url: String!
 }

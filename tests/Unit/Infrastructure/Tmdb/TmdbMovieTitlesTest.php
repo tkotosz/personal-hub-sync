@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Infrastructure\Tmdb;
 use App\Domain\FetchProblem;
 use App\Domain\FoundTitles;
 use App\Domain\MovieName;
+use App\Infrastructure\Tmdb\TmdbApi;
 use App\Infrastructure\Tmdb\TmdbMovieTitles;
 use App\Tests\Support\TestClock;
 use PersonalHub\Sdk\Connections\Connections;
@@ -119,6 +120,9 @@ final class TmdbMovieTitlesTest extends TestCase
         });
         $clock = new TestClock();
 
-        return new TmdbMovieTitles($http, new Connections($http, 'service', $clock, 'http://connections:8080'), $clock);
+        return new TmdbMovieTitles(
+            new TmdbApi($http, new Connections($http, 'service', $clock, 'http://connections:8080')),
+            $clock,
+        );
     }
 }

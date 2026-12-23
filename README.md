@@ -73,7 +73,8 @@ A source is read by an adapter of its kind. These adapters are available.
   source `nyaa` brought in. See "Anime" below.
 
 - **Movies** (`movies`, coded, off until switched on): the movies on the owner's IMDb watchlist, found in the
-  Hungarian cinema calendar and among nCore's uploads. It needs the TMDB connection for their Hungarian titles.
+  Hungarian cinema calendar and among nCore's uploads, and their new trailers. It needs the TMDB connection for
+  their Hungarian titles and the trailers.
   See "Movies" below.
 
 - **Teletál** (`teletal`, coded, off until switched on, no connection): the weekly menus of Teletál, a Hungarian meal
@@ -385,18 +386,20 @@ month only comes after that month's days.
 ## Movies
 
 The coded source `movies` compares the movies on the owner's IMDb watchlist (kept by the source `imdb`) with what
-other sources keep. Three things are items, announced as `sync.item.received`; the field `change` says which:
+other sources keep, and looks up their trailers. Four things are items, announced as `sync.item.received`; the field `change` says which:
 
 - **`opens`:** it opens in Hungary within 7 days (`hucinema`), or fewer when it was put on the watchlist later.
 - **`cinema`:** it opens today. Both are told from 8:00 in Budapest. When the day moves, the new one is told again.
 - **`download`:** its first upload in the category `Film (HUN HD)` (`ncore`): 720p, 1080p or 4K. Later ones are not
   told.
+- **`trailer`:** a new official trailer on YouTube, in English or the movie's own language.
 
     {"source":"movies","title":"Papírsárkányok: opens 2027-01-07","url":"https://www.imdb.com/title/tt9000001/",
      "fields":{"change":["opens"],"imdbId":["tt9000001"],"movie":["Papírsárkányok"],
                "originalTitle":["Paper Kites"],"year":["2026"],"day":["2027-01-07"],"days":["7"]}}
 
-A `cinema` has no `days`. A `download` has `release`, the upload's title, and its page as `url`.
+A `cinema` has no `days`. A `download` has `release`, the upload's title, and its page as `url`. A `trailer` has
+`trailer`, its name, `video`, YouTube's id of it, and its page on YouTube as `url`.
 
 **In the calendar** a movie is found by its IMDb number, or by title and year for a film without one; when it is not
 in it, among the films of the last two years, so that its opening day is known. Nothing is told of those. **On nCore** it
@@ -405,6 +408,17 @@ at once and then weekly, and from the cinema calendar. A year in the upload's ti
 Without a year, the title has to be of this movie only: TMDB is asked whether another one that is out has it. A wrong
 message is worse than none. `syncWaitedMovies` lists the movies with the titles looked for, the opening day and the
 upload found.
+
+**Trailers** come from TMDB's videos of the type `Trailer`, asked for every 3 hours until the movie is in cinemas in
+Hungary or on nCore, two requests a movie. Not told are:
+
+- those a movie has when it is first looked up: when it is put on the watchlist, or on the first fetch with trailers;
+- Hungarian ones of a movie in another language;
+- one uploaded within a day of a known one: studios upload the same trailer again for another country or for IMAX;
+- one uploaded more than 14 days ago, which TMDB got late;
+- all but the latest, when several are new at once.
+
+`syncWaitedMovies` lists them all, the Hungarian ones too, official or not.
 
 It looks once an hour. To look as soon as something came in, a rule on `sync.item.received` from `ncore` or `hucinema`
 and on `sync.export.received` from `imdb` calls `sync_fetch_now` for it. The fetch is queued and made in one

@@ -63,6 +63,7 @@ use App\Domain\MovieName;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
 use App\Domain\SavedFile;
+use App\Domain\SeenTrailers;
 use App\Domain\Source;
 use App\Domain\SourceKind;
 use App\Domain\SourceName;
@@ -77,6 +78,7 @@ use App\Domain\TeletalDishNotFound;
 use App\Domain\TeletalDishType;
 use App\Domain\TeletalMenu;
 use App\Domain\TeletalWeek;
+use App\Domain\Trailer;
 use App\Domain\WaitedMovie;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\TestContainer;
@@ -242,7 +244,8 @@ final class AdminGraphQLEndpointTest extends TestCase
     public function testTheMoviesWaitedForComeWithTheTitlesLookedFor(): void
     {
         $answer = self::send(self::query('{ syncWaitedMovies { imdbId title originalTitle year'
-            . ' names { title needsYear } opensOn release releaseUrl url } }'), [
+            . ' names { title needsYear } opensOn release releaseUrl url'
+            . ' trailers { video name language publishedAt url } } }'), [
             ListWaitedMovies::class => StandIn::giving(new MoviesWaitedFor([new WaitedMovie(
                 'tt9000001',
                 'Paper Kites',
@@ -253,6 +256,10 @@ final class AdminGraphQLEndpointTest extends TestCase
                 opensOn: '2027-01-07',
                 release: 'Papírsárkányok 1080p',
                 releaseUrl: 'https://ncore.example/1',
+                trailers: new SeenTrailers([
+                    new Trailer('made-up-001', 'Trailer', 'en', new DateTimeImmutable('2026-11-01T14:00:00Z'), false),
+                    new Trailer('made-up-002', 'Előzetes', 'hu', new DateTimeImmutable('2026-11-02T14:00:00Z'), true),
+                ]),
             )])),
         ]);
 
@@ -264,6 +271,14 @@ final class AdminGraphQLEndpointTest extends TestCase
             ],
             'opensOn' => '2027-01-07', 'release' => 'Papírsárkányok 1080p',
             'releaseUrl' => 'https://ncore.example/1', 'url' => 'https://www.imdb.com/title/tt9000001/',
+            'trailers' => [
+                ['video' => 'made-up-002', 'name' => 'Előzetes', 'language' => 'hu',
+                    'publishedAt' => '2026-11-02T14:00:00.000Z',
+                    'url' => 'https://www.youtube.com/watch?v=made-up-002'],
+                ['video' => 'made-up-001', 'name' => 'Trailer', 'language' => 'en',
+                    'publishedAt' => '2026-11-01T14:00:00.000Z',
+                    'url' => 'https://www.youtube.com/watch?v=made-up-001'],
+            ],
         ]]]], Responses::json($answer));
     }
 

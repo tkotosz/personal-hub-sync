@@ -14,9 +14,11 @@ use App\Domain\ImdbList;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Domain\ScheduledFilm;
+use App\Domain\Trailer;
 use App\Infrastructure\InMemory\InMemoryImdb;
 use App\Infrastructure\InMemory\InMemoryItems;
 use App\Infrastructure\InMemory\InMemoryMovieTitles;
+use App\Infrastructure\InMemory\InMemoryMovieTrailers;
 use App\Infrastructure\InMemory\InMemorySources;
 use App\Tests\Support\Named;
 use App\Tests\Support\TestClock;
@@ -39,6 +41,7 @@ final class MoviesContext implements Context
         private readonly InMemoryItems $items,
         private readonly InMemoryImdb $imdb,
         private readonly InMemoryMovieTitles $titles,
+        private readonly InMemoryMovieTrailers $trailers,
         private readonly CinemaFilms $films,
         private readonly TestClock $clock,
     ) {
@@ -71,6 +74,24 @@ final class MoviesContext implements Context
     public function tmdbDoesNotAnswer(): void
     {
         $this->titles->problem = new FetchProblem('TMDB did not answer', 'Wait.');
+        $this->trailers->problem = $this->titles->problem;
+    }
+
+    #[Given('TMDB has the trailers')]
+    public function tmdbHasTrailers(TableNode $table): void
+    {
+        $this->trailers->trailers = [];
+        foreach ($table->getHash() as $row) {
+            Assert::stringNotEmpty($row['video']);
+            $dub = $row['dub'] === 'yes';
+            $this->trailers->trailers[$row['imdb']][] = new Trailer(
+                $row['video'],
+                $row['name'],
+                $dub ? 'hu' : 'en',
+                new DateTimeImmutable($row['uploaded']),
+                $dub,
+            );
+        }
     }
 
     #[Given('the cinema calendar has')]
@@ -105,6 +126,7 @@ final class MoviesContext implements Context
         $this->clock->pass(60);
         $this->items->announced = [];
         $this->titles->asked = [];
+        $this->trailers->asked = [];
         $this->fetch('movies');
     }
 

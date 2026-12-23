@@ -1,7 +1,7 @@
 Feature: Tell of the movies the owner waits for
   In order to see a movie in the cinema or download it, without a rule for each one
   As the owner
-  I want to be told when a movie on my IMDb watchlist opens in Hungary, and when it can be downloaded
+  I want to be told when a movie on my IMDb watchlist opens in Hungary, when it can be downloaded, and of its trailers
 
   Rules:
     - A movie is told 7 days before it opens in Hungary, and on the day, from 8:00.
@@ -10,6 +10,10 @@ Feature: Tell of the movies the owner waits for
     - The first upload to nCore in Hungarian HD is told, once a movie.
     - An upload is found by the movie's exact title, accents, capitals and punctuation aside, with its year one off at
       most. Without a year, only when no other movie has that title.
+    - A new official trailer in English or the movie's own language is told, until the movie is in cinemas in Hungary or
+      on nCore. Hungarian dubs are not. The trailers a movie has when it is first looked up are not told either.
+    - One uploaded within a day of a known one is the same trailer again. One uploaded over 14 days ago is an old one.
+    - Trailers are looked up every 3 hours. Of several new ones the latest is told.
     - The first fetch that works tells nothing.
 
   Background:
@@ -133,3 +137,59 @@ Feature: Tell of the movies the owner waits for
     When "The.Day.Train.2026.1080p.WEB-DL.HuN-GROUP" is uploaded to nCore as "Film (HUN HD)"
     Then of the movies "The Day Train: opens 2026-12-23, The Day Train: on nCore" is told
     And the source "movies" has the problem "TMDB did not answer"
+
+  Scenario: A new trailer
+    Given TMDB has the trailers
+      | imdb      | video       | name             | uploaded             | dub |
+      | tt9000001 | made-up-001 | Official Trailer | 2026-12-20T14:00:00Z |     |
+    When the movies are looked for at "2026-12-20T14:50:00Z"
+    Then nothing is told of the movies
+    When the movies are looked for at "2026-12-20T15:05:00Z"
+    Then of the movies "Papírsárkányok: Official Trailer" is told
+    When the movies are looked for at "2026-12-20T19:00:00Z"
+    Then nothing is told of the movies
+
+  Scenario: The trailers a movie has already are not told
+    Given TMDB has the trailers
+      | imdb      | video       | name             | uploaded             | dub |
+      | tt9000005 | made-up-001 | Official Trailer | 2026-12-19T14:00:00Z |     |
+    When the IMDb watchlist has
+      | imdb      | title         | type  | year | hungarian |
+      | tt9000005 | The Day Train | Movie | 2026 |           |
+    And the movies are looked for
+    Then nothing is told of the movies
+
+  Scenario: The same trailer again, a dub, and an old one listed late
+    Given TMDB has the trailers
+      | imdb      | video       | name             | uploaded             | dub |
+      | tt9000001 | made-up-001 | Official Trailer | 2026-12-20T14:00:00Z |     |
+    And the movies are looked for at "2026-12-20T16:00:00Z"
+    When TMDB has the trailers
+      | imdb      | video       | name             | uploaded             | dub |
+      | tt9000001 | made-up-001 | Official Trailer | 2026-12-20T14:00:00Z |     |
+      | tt9000001 | made-up-002 | IMAX Trailer     | 2026-12-21T13:00:00Z |     |
+      | tt9000001 | made-up-003 | Előzetes         | 2026-12-22T14:00:00Z | yes |
+      | tt9000001 | made-up-004 | Teaser Trailer   | 2026-12-01T14:00:00Z |     |
+    And the movies are looked for at "2026-12-22T16:00:00Z"
+    Then nothing is told of the movies
+
+  Scenario: Of several new trailers the latest is told
+    Given TMDB has the trailers
+      | imdb      | video       | name            | uploaded             | dub |
+      | tt9000001 | made-up-002 | Final Trailer   | 2026-12-21T14:00:00Z |     |
+      | tt9000001 | made-up-001 | Special Trailer | 2026-12-20T14:00:00Z |     |
+    When the movies are looked for at "2026-12-21T16:00:00Z"
+    Then of the movies "Papírsárkányok: Final Trailer" is told
+
+  Scenario: No trailer of a movie that can be seen
+    Given the cinema calendar has
+      | imdb      | title       | hungarian | opens      |
+      | tt9000001 | Paper Kites |           | 2026-12-21 |
+    And "River Song 1080p" was uploaded to nCore
+    And TMDB has the trailers
+      | imdb      | video       | name             | uploaded             | dub |
+      | tt9000001 | made-up-001 | Official Trailer | 2026-12-22T14:00:00Z |     |
+      | tt9000002 | made-up-002 | Official Trailer | 2026-12-22T14:00:00Z |     |
+    When the movies are looked for at "2026-12-22T16:00:00Z"
+    Then nothing is told of the movies
+    And trailers were asked for of "tt9000004"

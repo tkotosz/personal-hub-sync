@@ -64,6 +64,7 @@ use App\Domain\TeletalDetails;
 use App\Domain\TeletalDish;
 use App\Domain\TeletalDishNotFound;
 use App\Domain\TeletalMenu;
+use App\Domain\Trailer;
 use App\Domain\WaitedMovie;
 use App\Domain\YouTube;
 use DateTimeImmutable;
@@ -224,6 +225,13 @@ final class AdminSubgraph
             'opensOn' => $movie->opensOn,
             'release' => $movie->release,
             'releaseUrl' => $movie->releaseUrl,
+            'trailers' => array_map(static fn (Trailer $trailer): array => [
+                'video' => $trailer->video,
+                'name' => $trailer->name,
+                'language' => $trailer->language,
+                'publishedAt' => self::time($trailer->at),
+                'url' => $trailer->url(),
+            ], array_reverse($movie->trailers->trailers)),
             'url' => $movie->url(),
         ], $waited->movies);
     }
