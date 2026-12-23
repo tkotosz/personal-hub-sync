@@ -36,7 +36,8 @@ A source is read by an adapter of its kind. These adapters are available.
   not; its fields are the entry now (`kind`, `malId`, `title`, `englishTitle`, `mediaType`,
   `status`, `score`, `progress`, `total`, `startDate`, `finishDate`, `timesAgain`, `updatedAt`).
   A rule applies each to media. Each fetch also keeps the anime being watched and planned, and those of
-  the last, this and the next season, for the upcoming anime and the source `anime`.
+  the last, this and the next season, for the upcoming anime and the source `anime`, and the manga being read, for
+  the source `manga`.
 
 - **Steam** (`steam`, coded, off until switched on): the owner's games through Steam's Web API
   (`IPlayerService/GetOwnedGames`) with the owner's key and SteamID64 (the Steam connection; the
@@ -76,6 +77,9 @@ A source is read by an adapter of its kind. These adapters are available.
   Hungarian cinema calendar and among nCore's uploads, and their new trailers. It needs the TMDB connection for
   their Hungarian titles and the trailers.
   See "Movies" below.
+
+- **Manga** (`manga`, coded, off until switched on, no connection): new chapters of the manga the owner is reading,
+  from MangaUpdates. See "Manga" below.
 
 - **Teletál** (`teletal`, coded, off until switched on, no connection): the weekly menus of Teletál, a Hungarian meal
   delivery. See "Teletál's menus" below.
@@ -382,6 +386,31 @@ in one transaction: the items, their events and what is remembered change togeth
 
 `syncUpcomingAnime(from, through, list)` gives the anime that start, from the same data. An anime known to the
 month only comes after that month's days.
+
+## Manga
+
+The coded source `manga` looks up the manga the owner is reading (kept by the source `myanimelist`) on
+[MangaUpdates](https://www.mangaupdates.com/), where readers note which chapters came out in English. A new chapter is
+an item, announced as `sync.item.received`:
+
+    {"source":"manga","title":"Iron Garden, chapter 51","url":"https://www.mangaupdates.com/series/abc/iron-garden",
+     "fields":{"malId":["7"],"manga":["Iron Garden"],"originalTitle":["Tetsu no Niwa"],"chapter":["51"],
+               "release":["51a"],"group":["Example Scans"],"read":["40"]}}
+
+- **New** is a whole chapter with a higher number than any known before. The same chapter from another group is not told
+  again, nor is the second part of one. Several at once are one item, with the last as `chapter`.
+- What is out when a manga is first looked at is not told.
+- `read` is what MyAnimeList says. It decides nothing: the two sites may count the chapters differently.
+
+A manga is found by its titles, accents, capitals and punctuation aside; of two with the same title it is the one that
+started in the same year. Otherwise nothing is told of it, and it is searched for again after a week. `syncManga` lists
+the manga being read, with the latest release known, and what to choose from for one that was not found;
+`chooseSyncMangaSeries` says which one it is.
+
+It looks once an hour, one request a manga with a second before each, as
+[MangaUpdates' terms](https://api.mangaupdates.com/) ask for at most two searches a second. They also ask for a user agent
+that names the app and an address: it is this repository's. The worker makes the fetch in one transaction, as for
+`anime`.
 
 ## Movies
 

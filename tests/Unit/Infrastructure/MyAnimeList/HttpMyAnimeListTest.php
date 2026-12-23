@@ -9,6 +9,7 @@ use App\Domain\AnimeListStatus;
 use App\Domain\AnimeSeason;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItems;
+use App\Domain\Manga;
 use App\Domain\MyAnimeListList;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Tests\Support\TestClock;
@@ -155,6 +156,34 @@ final class HttpMyAnimeListTest extends TestCase
             ),
         ], $read);
         self::assertStringContainsString('/users/owner/animelist?status=watching&', $this->requests[1][0] ?? '');
+    }
+
+    public function testTheMangaBeingReadAreReadInFull(): void
+    {
+        $read = $this->client([self::page([
+            [
+                'node' => ['id' => 7, 'title' => 'Tetsu no Niwa', 'media_type' => 'manhwa', 'start_date' => '2022-03',
+                    'alternative_titles' => ['en' => 'Iron Garden', 'synonyms' => ['The Garden']]],
+                'list_status' => ['status' => 'reading', 'num_chapters_read' => 40],
+            ],
+            ['node' => ['id' => 8, 'title' => 'Kumo no Fune', 'media_type' => 'light_novel']],
+            ['node' => ['title' => 'No number']],
+        ])])->reading();
+
+        self::assertEquals([
+            new Manga(
+                7,
+                'Tetsu no Niwa',
+                'Iron Garden',
+                ['Tetsu no Niwa', 'Iron Garden', 'The Garden'],
+                'manhwa',
+                2022,
+                40,
+            ),
+            new Manga(8, 'Kumo no Fune', null, ['Kumo no Fune'], 'light_novel', null, 0),
+        ], $read);
+        $url = $this->requests[1][0] ?? '';
+        self::assertStringStartsWith('https://api.myanimelist.net/v2/users/owner/mangalist?status=reading&', $url);
     }
 
     public function testASeasonIsReadWithoutThePlaceOnTheList(): void

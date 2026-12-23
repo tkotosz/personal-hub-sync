@@ -10,6 +10,7 @@ use App\Domain\AnimeSeason;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
+use App\Domain\Manga;
 use App\Domain\MyAnimeList;
 use App\Domain\MyAnimeListList;
 use Safe\DateTimeImmutable;
@@ -29,6 +30,9 @@ final class InMemoryMyAnimeList implements MyAnimeList
 
     /** @var list<Anime> the anime on the owner's list */
     public array $anime = [];
+
+    /** @var list<Manga> the manga being read */
+    public array $manga = [];
 
     /** @var array<string, list<Anime>> by season, such as `winter 2027` */
     public array $seasons = [];
@@ -81,6 +85,11 @@ final class InMemoryMyAnimeList implements MyAnimeList
     public function listed(AnimeListStatus $status): array
     {
         return array_values(array_filter($this->anime, static fn (Anime $one): bool => $one->list === $status));
+    }
+
+    public function reading(): array
+    {
+        return $this->manga;
     }
 
     public function season(AnimeSeason $season): array|FetchProblem

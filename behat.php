@@ -21,6 +21,7 @@ use App\Tests\Application\FindDueSourcesContext;
 use App\Tests\Application\ListUnmatchedAnimeContext;
 use App\Tests\Application\ListUpcomingAnimeContext;
 use App\Tests\Application\ListWaitedMoviesContext;
+use App\Tests\Application\MangaContext;
 use App\Tests\Application\MoviesContext;
 use App\Tests\Application\ShowTeletalDishContext;
 use App\Tests\Application\SourcesContext;
@@ -43,6 +44,7 @@ return new Config()->withProfile(
             SourcesContext::class,
             AnimeContext::class,
             MoviesContext::class,
+            MangaContext::class,
             AddFeedContext::class,
             FetchSourceContext::class,
             ChangeSourceContext::class,

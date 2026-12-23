@@ -25,6 +25,9 @@ interface MyAnimeList
     /** @return list<Anime>|FetchProblem the anime the owner has in this place of the list, all of them */
     public function listed(AnimeListStatus $status): array|FetchProblem;
 
+    /** @return list<Manga>|FetchProblem the manga the owner is reading, all of them, with nothing found out yet */
+    public function reading(): array|FetchProblem;
+
     /** @return list<Anime>|FetchProblem the anime that start in the season, none of them marked as adult */
     public function season(AnimeSeason $season): array|FetchProblem;
 }
