@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Infrastructure\MyAnimeList;
 
+use App\Domain\Anime;
+use App\Domain\AnimeListStatus;
+use App\Domain\AnimeSeason;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItems;
 use App\Domain\MyAnimeListList;
@@ -11,6 +14,7 @@ use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Tests\Support\TestClock;
 use PersonalHub\Sdk\Connections\Connections;
 use PHPUnit\Framework\TestCase;
+use Safe\DateTimeImmutable;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -102,6 +106,80 @@ final class HttpMyAnimeListTest extends TestCase
         self::assertSame(['40'], $read->items[0]->fields['progress'] ?? null);
         self::assertSame(['1'], $read->items[0]->fields['timesAgain'] ?? null);
         self::assertSame(['0'], $read->items[0]->fields['score'] ?? null);
+    }
+
+    public function testTheAnimeOfAPlaceOfTheListAreReadInFull(): void
+    {
+        $read = $this->client([
+            self::page([[
+                'node' => [
+                    'id' => 7,
+                    'title' => 'Hoshi no Minato',
+                    'alternative_titles' => ['synonyms' => ['Hoshiminato'], 'en' => 'Harbor Stars', 'ja' => '星の港'],
+                    'media_type' => 'tv',
+                    'start_date' => '2026-10-04',
+                    'end_date' => '2026-12-20',
+                    'status' => 'finished_airing',
+                ],
+                'list_status' => ['status' => 'watching', 'num_episodes_watched' => 9],
+            ]], 'https://api.myanimelist.net/v2/users/owner/animelist?offset=1000'),
+            self::page([
+                ['node' => ['id' => 8, 'title' => 'Kumo no Fune', 'alternative_titles' => ['en' => '']]],
+                ['node' => ['title' => 'Without an id']],
+            ]),
+        ])->listed(AnimeListStatus::Watching);
+
+        self::assertEquals([
+            new Anime(
+                7,
+                'Hoshi no Minato',
+                'Harbor Stars',
+                ['Hoshi no Minato', 'Harbor Stars', 'Hoshiminato'],
+                'tv',
+                '2026-10-04',
+                '2026-12-20',
+                true,
+                AnimeListStatus::Watching,
+                9,
+            ),
+            new Anime(
+                8,
+                'Kumo no Fune',
+                null,
+                ['Kumo no Fune'],
+                'unknown',
+                null,
+                null,
+                false,
+                AnimeListStatus::Watching,
+            ),
+        ], $read);
+        self::assertStringContainsString('/users/owner/animelist?status=watching&', $this->requests[1][0] ?? '');
+    }
+
+    public function testASeasonIsReadWithoutThePlaceOnTheList(): void
+    {
+        $read = $this->client([self::page([['node' => ['id' => 9, 'title' => 'Yuki Machi', 'media_type' => 'ona']]])])
+            ->season(AnimeSeason::at(new DateTimeImmutable('2027-01-08')));
+
+        self::assertEquals(
+            [new Anime(9, 'Yuki Machi', null, ['Yuki Machi'], 'ona', null, null, false)],
+            $read,
+        );
+        self::assertStringStartsWith(
+            'https://api.myanimelist.net/v2/anime/season/2027/winter?',
+            $this->requests[1][0] ?? '',
+        );
+    }
+
+    public function testASeasonThatIsNotAnsweredIsAProblem(): void
+    {
+        $read = $this->client([new MockResponse('', ['http_code' => 503])])
+            ->season(AnimeSeason::at(new DateTimeImmutable('2027-01-08')));
+
+        self::assertInstanceOf(FetchProblem::class, $read);
+        self::assertSame('MyAnimeList answered HTTP 503 for the winter 2027 season', $read->message);
+        self::assertFalse($read->ownerMustAct);
     }
 
     public function testAPrivateListIsAProblemForTheOwner(): void

@@ -23,6 +23,7 @@ use Exception;
 use InvalidArgumentException;
 use JsonException;
 use LogicException;
+use Normalizer;
 use PDO;
 use PDOException;
 use PHPat\Selector\Selector;
@@ -55,6 +56,8 @@ final class Layers
                 Selector::classname(RuntimeException::class),
                 Selector::classname(DateTimeImmutable::class),
                 Selector::classname(DateTimeZone::class),
+                // a title's accents taken off (AnimeTitles)
+                Selector::classname(Normalizer::class),
                 // an enum's values (SourceKind)
                 Selector::classname(BackedEnum::class),
                 // a value that can't be made (InvalidText) is a domain error, as the pipeline knows them

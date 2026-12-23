@@ -6,6 +6,7 @@
     "require": {
         "php": ">=8.4",
         "ext-amqp": "*",
+        "ext-intl": "*",
         "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",
         "monolog/monolog": "^3.13",

@@ -140,7 +140,11 @@ final readonly class PostgresSources implements Sources, ListedSources
             // HTTP can read the previous status while the worker holds its row lock.
             // Never write that old baseline flag or state back after waiting for the lock.
             if (
-                in_array($source->kind, [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::HuCinema], true)
+                in_array(
+                    $source->kind,
+                    [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::HuCinema, SourceKind::Anime],
+                    true,
+                )
                 && !$this->pdo->inTransaction()
             ) {
                 $this->pdo->prepare(

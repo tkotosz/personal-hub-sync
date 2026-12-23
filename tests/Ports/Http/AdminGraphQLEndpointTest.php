@@ -9,6 +9,10 @@ use App\Application\AddFeed\Data\NewFeed;
 use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\ChooseReleaseName\ChooseReleaseName;
+use App\Application\ChooseReleaseName\Data\ReleaseNameChoice;
+use App\Application\ChooseReleaseName\Error\AnimeNotFound;
+use App\Application\ChooseReleaseName\Error\ReleaseNameNotSeen;
 use App\Application\DeleteFeed\DeleteFeed;
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\FetchSource;
@@ -24,9 +28,16 @@ use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\SourcePage;
+use App\Application\ListUnmatchedAnime\Data\UnmatchedAnime;
+use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
+use App\Application\ListUpcomingAnime\Data\UpcomingAnime;
+use App\Application\ListUpcomingAnime\Data\UpcomingAnimeQuery;
+use App\Application\ListUpcomingAnime\ListUpcomingAnime;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Domain\Anime;
+use App\Domain\AnimeListStatus;
 use App\Domain\Calendar;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
@@ -164,6 +175,89 @@ final class AdminGraphQLEndpointTest extends TestCase
             'nodes' => [['day' => '2027-01-01']], 'totalCount' => 2, 'missingIds' => 1,
             'pageInfo' => ['hasNextPage' => false, 'endCursor' => 'Mg=='],
         ]]], Responses::json($answer));
+    }
+
+    public function testUpcomingAnimeArePagedWithTheirDates(): void
+    {
+        $list = StandIn::giving(new UpcomingAnime([
+            self::anime(1, null, null),
+            self::anime(7, 'Harbor Stars', AnimeListStatus::Planned),
+            self::anime(8, null, null),
+        ]));
+        $answer = self::send(self::query(
+            '{ syncUpcomingAnime(from: "2026-12-23", through: "2027-01-22", list: PLANNED, first: 1, after: "MQ==")'
+            . ' { nodes { malId title originalTitle format startsOn list url } totalCount source { name }'
+            . ' pageInfo { hasNextPage endCursor } } }',
+        ), [
+            ListUpcomingAnime::class => $list,
+            ShowSource::class => StandIn::giving(new ListedSource(self::source(), 0, null)),
+        ]);
+
+        self::assertEquals(
+            new UpcomingAnimeQuery('2026-12-23', '2027-01-22', AnimeListStatus::Planned),
+            $list->received(),
+        );
+        self::assertSame(['data' => ['syncUpcomingAnime' => [
+            'nodes' => [[
+                'malId' => '7', 'title' => 'Harbor Stars', 'originalTitle' => 'Hoshi no Minato', 'format' => 'tv',
+                'startsOn' => '2027-01', 'list' => 'PLANNED', 'url' => 'https://myanimelist.net/anime/7',
+            ]],
+            'totalCount' => 3, 'source' => ['name' => 'telex'],
+            'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'Mg=='],
+        ]]], Responses::json($answer));
+    }
+
+    public function testAnimeNotFoundComeWithTheNamesToChooseFrom(): void
+    {
+        $answer = self::send(self::query('{ syncUnmatchedAnime { anime { malId list } releaseNames } }'), [
+            ListUnmatchedAnime::class => StandIn::giving(
+                new UnmatchedAnime([self::anime(7, null, AnimeListStatus::Watching)], ['Starport']),
+            ),
+        ]);
+
+        self::assertSame(['data' => ['syncUnmatchedAnime' => [
+            'anime' => [['malId' => '7', 'list' => 'WATCHING']], 'releaseNames' => ['Starport'],
+        ]]], Responses::json($answer));
+    }
+
+    /** @return iterable<string, array{Anime|AnimeNotFound|ReleaseNameNotSeen, ?array{malId: string}, list<mixed>}> */
+    public static function choices(): iterable
+    {
+        yield 'kept' => [self::anime(7, null, null), ['malId' => '7'], []];
+        yield 'no such anime' => [new AnimeNotFound(7), null, [['code' => 'NOT_FOUND', 'path' => ['input', 'malId']]]];
+        yield 'no such name' => [
+            new ReleaseNameNotSeen('Starport'),
+            null,
+            [['code' => 'NOT_FOUND', 'path' => ['input', 'releaseName']]],
+        ];
+    }
+
+    /**
+     * @param ?array{malId: string} $anime
+     * @param list<mixed> $errors
+     */
+    #[DataProvider('choices')]
+    public function testANameIsChosen(
+        Anime|AnimeNotFound|ReleaseNameNotSeen $result,
+        ?array $anime,
+        array $errors,
+    ): void {
+        $choose = StandIn::giving($result);
+        $answer = self::send(self::query(
+            'mutation { chooseSyncReleaseName(input: { malId: "7", releaseName: "Starport" })'
+            . ' { anime { malId } userErrors { code path } } }',
+        ), [ChooseReleaseName::class => $choose]);
+
+        self::assertEquals(new ReleaseNameChoice(7, 'Starport'), $choose->received());
+        self::assertSame(
+            ['data' => ['chooseSyncReleaseName' => ['anime' => $anime, 'userErrors' => $errors]]],
+            Responses::json($answer),
+        );
+    }
+
+    private static function anime(int $id, ?string $english, ?AnimeListStatus $list): Anime
+    {
+        return new Anime($id, 'Hoshi no Minato', $english, [], 'tv', '2027-01', null, false, $list);
     }
 
     public function testItemsAreFilteredBySourceAndTimeAndAnsweredWithTheirFields(): void

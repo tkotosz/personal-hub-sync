@@ -9,6 +9,10 @@ use App\Application\AddFeed\Data\NewFeed;
 use App\Application\AskFetch\AskFetch;
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
+use App\Application\ChooseReleaseName\ChooseReleaseName;
+use App\Application\ChooseReleaseName\Data\ReleaseNameChoice;
+use App\Application\ChooseReleaseName\Error\AnimeNotFound;
+use App\Application\ChooseReleaseName\Error\ReleaseNameNotSeen;
 use App\Application\DeleteFeed\DeleteFeed;
 use App\Application\FetchSource\Data\Fetched;
 use App\Application\FetchSource\FetchSource;
@@ -21,9 +25,15 @@ use App\Application\ListReleases\Region;
 use App\Application\ListSources\Data\SourcesQuery;
 use App\Application\ListSources\ListSources;
 use App\Application\ListSources\ReadModel\ListedSource;
+use App\Application\ListUnmatchedAnime\Data\UnmatchedAnimeQuery;
+use App\Application\ListUnmatchedAnime\ListUnmatchedAnime;
+use App\Application\ListUpcomingAnime\Data\UpcomingAnimeQuery;
+use App\Application\ListUpcomingAnime\ListUpcomingAnime;
 use App\Application\Shared\ById;
 use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
+use App\Domain\Anime;
+use App\Domain\AnimeListStatus;
 use App\Domain\Export;
 use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
@@ -32,6 +42,7 @@ use App\Domain\InvalidSourceName;
 use App\Domain\Item;
 use App\Domain\ItemLink;
 use App\Domain\ItemNotFound;
+use App\Domain\MyAnimeList;
 use App\Domain\NotAFeed;
 use App\Domain\Problem;
 use App\Domain\Source;
@@ -74,6 +85,8 @@ final class AdminSubgraph
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
                 'Query.syncReleases' => fn (mixed $root, array $args): array => $this->releases($args),
+                'Query.syncUpcomingAnime' => fn (mixed $root, array $args): array => $this->upcomingAnime($args),
+                'Query.syncUnmatchedAnime' => fn (): array => $this->unmatchedAnime(),
                 'Query.syncSources' => fn (mixed $root, array $args): array => $this->sources($args),
                 'Query.syncSource' => fn (mixed $root, array $args): ?array => $this->source(self::id($args)),
                 'Query.syncYouTubeUploads' => fn (mixed $root, array $args): array => $this->items($args, true),
@@ -85,6 +98,9 @@ final class AdminSubgraph
                     self::input($args),
                 ),
                 'Mutation.deleteSyncFeed' => fn (mixed $root, array $args): array => $this->delete(self::id($args)),
+                'Mutation.chooseSyncReleaseName' => fn (mixed $root, array $args): array => $this->chooseName(
+                    self::input($args),
+                ),
                 'Mutation.fetchSyncSource' => fn (mixed $root, array $args): array => $this->fetch(self::id($args)),
             ],
         );
@@ -100,27 +116,13 @@ final class AdminSubgraph
         if ($calendar instanceof BrokenPipe) {
             throw new RuntimeException('Calendar unavailable', 0, $calendar->exception);
         }
-        $from = self::string($args, 'from');
-        $through = self::string($args, 'through');
-        foreach ([$from, $through] as $date) {
-            if (
-                $date !== '' && (strlen($date) !== 10
-                || preg_match('/^\d{4}-\d\d-\d\d$/', $date) !== 1
-                || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8), (int) substr($date, 0, 4)))
-            ) {
-                throw new UserError('Expected a calendar date (YYYY-MM-DD).');
-            }
-        }
+        $from = self::day($args, 'from');
+        $through = self::day($args, 'through');
         $films = array_values(array_filter($calendar->films, static fn (array $film): bool =>
             $film['day'] >= $from && ($through === '' || $film['day'] <= $through)));
-        $cursor = self::string($args, 'after');
-        try {
-            $offset = $cursor === '' ? 0 : (int) base64_decode($cursor, true);
-        } catch (Exception) {
-            throw new UserError('Invalid calendar cursor.');
-        }
-        $nodes = array_slice($films, max(0, $offset), self::first($args));
-        $end = max(0, $offset) + count($nodes);
+        $offset = self::offset($args);
+        $nodes = array_slice($films, $offset, self::first($args));
+        $end = $offset + count($nodes);
 
         return [
             'nodes' => $nodes,
@@ -134,6 +136,95 @@ final class AdminSubgraph
                 'hasNextPage' => $end < count($films),
                 'endCursor' => $nodes === [] ? null : base64_encode((string) $end),
             ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function upcomingAnime(array $args): array
+    {
+        $upcoming = $this->pipelines->run(ListUpcomingAnime::class, new UpcomingAnimeQuery(
+            self::day($args, 'from'),
+            self::day($args, 'through'),
+            match ($args['list'] ?? null) {
+                'WATCHING' => AnimeListStatus::Watching,
+                'PLANNED' => AnimeListStatus::Planned,
+                default => null,
+            },
+        ));
+        if ($upcoming instanceof BrokenPipe) {
+            throw new RuntimeException('The anime could not be read', 0, $upcoming->exception);
+        }
+        $offset = self::offset($args);
+        $nodes = array_slice($upcoming->anime, $offset, self::first($args));
+        $end = $offset + count($nodes);
+
+        return [
+            'nodes' => array_map(self::animeFields(...), $nodes),
+            'totalCount' => count($upcoming->anime),
+            'source' => $this->source(MyAnimeList::SOURCE_ID),
+            'pageInfo' => [
+                'hasNextPage' => $end < count($upcoming->anime),
+                'endCursor' => $nodes === [] ? null : base64_encode((string) $end),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function unmatchedAnime(): array
+    {
+        $unmatched = $this->pipelines->run(ListUnmatchedAnime::class, new UnmatchedAnimeQuery());
+
+        return $unmatched instanceof BrokenPipe
+            ? throw new RuntimeException('The anime could not be read', 0, $unmatched->exception)
+            : ['anime' => array_map(self::animeFields(...), $unmatched->anime), 'releaseNames' => $unmatched->names];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function chooseName(array $input): array
+    {
+        $chosen = $this->pipelines->run(ChooseReleaseName::class, new ReleaseNameChoice(
+            (int) self::string($input, 'malId'),
+            self::string($input, 'releaseName'),
+        ));
+
+        return match (true) {
+            $chosen instanceof Anime => ['anime' => self::animeFields($chosen), 'userErrors' => []],
+            $chosen instanceof AnimeNotFound => ['anime' => null, 'userErrors' => [[
+                'code' => 'NOT_FOUND', 'path' => ['input', 'malId'], 'message' => 'There is no such anime.',
+            ]]],
+            $chosen instanceof ReleaseNameNotSeen => ['anime' => null, 'userErrors' => [[
+                'code' => 'NOT_FOUND', 'path' => ['input', 'releaseName'],
+                'message' => 'Nothing was uploaded under this name lately.',
+            ]]],
+            $chosen instanceof BrokenPipe => throw new RuntimeException(
+                'The name could not be kept',
+                0,
+                $chosen->exception,
+            ),
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private static function animeFields(Anime $anime): array
+    {
+        return [
+            'malId' => (string) $anime->id,
+            'title' => $anime->shownTitle(),
+            'originalTitle' => $anime->title,
+            'format' => $anime->format,
+            'startsOn' => $anime->startsOn,
+            'list' => match ($anime->list) {
+                AnimeListStatus::Watching => 'WATCHING',
+                AnimeListStatus::Planned => 'PLANNED',
+                null => null,
+            },
+            'url' => $anime->url(),
         ];
     }
 
@@ -333,7 +424,7 @@ final class AdminSubgraph
             $shown instanceof ListedSource
             && ($shown->source->kind->givesExports() || in_array(
                 $shown->source->kind,
-                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema],
+                [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::YouTube, SourceKind::HuCinema, SourceKind::Anime],
                 true,
             ))
         ) {
@@ -610,6 +701,40 @@ final class AdminSubgraph
         $value = $input['itemLink'] ?? null;
 
         return is_string($value) ? ItemLink::tryFrom(strtolower($value)) : null;
+    }
+
+    /**
+     * A day, YYYY-MM-DD, or an empty text when none is given.
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function day(array $args, string $name): string
+    {
+        $date = self::string($args, $name);
+        if (
+            $date !== '' && (strlen($date) !== 10
+            || preg_match('/^\d{4}-\d\d-\d\d$/', $date) !== 1
+            || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8), (int) substr($date, 0, 4)))
+        ) {
+            throw new UserError('Expected a calendar date (YYYY-MM-DD).');
+        }
+
+        return $date;
+    }
+
+    /**
+     * Where a calendar's page starts: its cursor is the place in the list.
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function offset(array $args): int
+    {
+        $cursor = self::string($args, 'after');
+        try {
+            return $cursor === '' ? 0 : max(0, (int) base64_decode($cursor, true));
+        } catch (Exception) {
+            throw new UserError('Invalid calendar cursor.');
+        }
     }
 
     /** @param array<string, mixed> $args */
