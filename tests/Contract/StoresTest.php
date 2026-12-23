@@ -6,6 +6,7 @@ namespace App\Tests\Contract;
 
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\AnimeStore;
 use App\Domain\CinemaSchedule;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
@@ -148,7 +149,8 @@ final class StoresTest extends TestCase
         );
         self::assertSame(
             [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
-                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID],
+                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID,
+                AnimeStore::SOURCE_ID],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -181,12 +183,13 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(12, $page->totalCount);
+        self::assertSame(13, $page->totalCount);
 
-        $rest = $sources->page(11, $telex->id);
+        $rest = $sources->page(12, $telex->id);
         self::assertSame(
             [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
-                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID],
+                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID,
+                AnimeStore::SOURCE_ID],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\InMemory;
 
+use App\Domain\Anime;
+use App\Domain\AnimeListStatus;
+use App\Domain\AnimeSeason;
+use App\Domain\FetchProblem;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
 use App\Domain\MyAnimeList;
@@ -22,6 +26,15 @@ final class InMemoryMyAnimeList implements MyAnimeList
 
     /** @var list<string> */
     public array $asked = [];
+
+    /** @var list<Anime> the anime on the owner's list */
+    public array $anime = [];
+
+    /** @var array<string, list<Anime>> by season, such as `winter 2027` */
+    public array $seasons = [];
+
+    /** what reading the seasons gives instead of them */
+    public ?FetchProblem $seasonsProblem = null;
 
     public function entry(
         MyAnimeListList $list,
@@ -63,5 +76,15 @@ final class InMemoryMyAnimeList implements MyAnimeList
         }
 
         return new IncomingItems($items);
+    }
+
+    public function listed(AnimeListStatus $status): array
+    {
+        return array_values(array_filter($this->anime, static fn (Anime $one): bool => $one->list === $status));
+    }
+
+    public function season(AnimeSeason $season): array|FetchProblem
+    {
+        return $this->seasonsProblem ?? $this->seasons["{$season->name()} {$season->year}"] ?? [];
     }
 }

@@ -22,6 +22,8 @@ enum SyncSourceKind {
   TMDB
   "The Hungarian cinema calendar (coded; no connection), from the film distributors' weekly schedule: each new film, moved date and opening within 7 days is an item."
   HUCINEMA
+  "The owner's anime among what the source nyaa brought in (coded; asks nothing outside): every new episode of one being watched, the first upload of one planned."
+  ANIME
   IMDBDISCOVERY
   YOUTUBE
 }
@@ -239,7 +241,51 @@ type SyncOpeningConnection {
   source: SyncSource!
 }
 
+enum SyncAnimeList {
+  WATCHING
+  PLANNED
+}
+type SyncAnime {
+  malId: ID!
+  "The English title where there is one."
+  title: String!
+  "MyAnimeList's main title, romanized."
+  originalTitle: String!
+  "As MyAnimeList has it: tv, movie, ona, ova, special, ..."
+  format: String!
+  "As exact as it is known: YYYY-MM-DD, YYYY-MM or YYYY."
+  startsOn: String
+  "Where it is on the owner's list; null: not on it, finished, paused or dropped."
+  list: SyncAnimeList
+  "Its page on MyAnimeList."
+  url: String!
+}
+type SyncAnimeConnection {
+  nodes: [SyncAnime!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  "The source the dates come from: whether it is on, and how its fetches go."
+  source: SyncSource!
+}
+type SyncUnmatchedAnime {
+  "Being watched and running, but no episode was found among the uploads for 10 days."
+  anime: [SyncAnime!]!
+  "Names uploaded in the last 30 days that belong to no anime known."
+  releaseNames: [String!]!
+}
+input ChooseSyncReleaseNameInput {
+  malId: ID!
+  "One of the names seen among the uploads."
+  releaseName: String!
+}
+type SyncAnimePayload {
+  anime: SyncAnime
+  userErrors: [UserError!]!
+}
 type Query {
+  "Anime that start between two days (inclusive, YYYY-MM-DD), the first ones first; one known to the month only comes after that month's days. As far as MyAnimeList's next season goes, planned ones as far as they have a date."
+  syncUpcomingAnime(from: String!, through: String!, list: SyncAnimeList, first: Int = 20, after: String): SyncAnimeConnection!
+  syncUnmatchedAnime: SyncUnmatchedAnime!
   "Cinema openings of a country from this Budapest week on, inclusive YYYY-MM-DD bounds: HU as far as the distributors plan (more than a year), US 30 days."
   syncReleases(region: SyncRegion!, from: String, through: String, first: Int = 20, after: String): SyncOpeningConnection!
   "The sources, oldest first."
@@ -261,7 +307,9 @@ type Mutation {
   updateSyncSource(input: UpdateSyncSourceInput!): SyncSourcePayload!
   "Stops following a feed and deletes every item kept from it."
   deleteSyncFeed(id: ID!): SyncSourcePayload!
-  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes and the Hungarian cinema schedule are queued."
+  "Says under which name an anime is uploaded, when it is not found by its titles; the next fetch of the source anime uses it."
+  chooseSyncReleaseName(input: ChooseSyncReleaseNameInput!): SyncAnimePayload!
+  "Fetches a source now, whether it is on or not; Goodreads and IMDb exports, discovery scans, YouTube checks, TMDB refreshes, the Hungarian cinema schedule and the source anime are queued."
   fetchSyncSource(id: ID!): FetchSyncSourcePayload!
 }
 

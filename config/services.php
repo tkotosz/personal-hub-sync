@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\AnimeStore;
+use App\Domain\AnimeUploads;
 use App\Domain\Announcements;
 use App\Domain\CinemaFilms;
 use App\Domain\CinemaSchedule;
@@ -36,6 +38,8 @@ use App\Infrastructure\Imdb\HttpImdb;
 use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresAnimeStore;
+use App\Infrastructure\Postgres\PostgresAnimeUploads;
 use App\Infrastructure\Postgres\PostgresAnnouncements;
 use App\Infrastructure\Postgres\PostgresCinemaFilms;
 use App\Infrastructure\Postgres\PostgresDiscovery;
@@ -227,6 +231,9 @@ return [
             $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
         ),
     ),
+    // the anime read with them, and the uploads they are looked for in: the items of the source nyaa
+    AnimeStore::class => PostgresAnimeStore::class,
+    AnimeUploads::class => PostgresAnimeUploads::class,
     ClockInterface::class => SystemClock::class,
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the

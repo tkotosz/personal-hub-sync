@@ -28,13 +28,14 @@ A source is read by an adapter of its kind. These adapters are available.
 
 - **MyAnimeList** (`myanimelist`, coded, off until switched on): the owner's public anime and
   manga lists through MyAnimeList's API v2 with the owner's app's client id (`X-MAL-CLIENT-ID`; the
-  MyAnimeList connection: client id and username). Each fetch (daily) reads both lists sorted by
+  MyAnimeList connection: client id and username). Each fetch (hourly) reads both lists sorted by
   their last change, newest first, until an entry changed before the newest change the last fetch
   saw. Each changed entry is an item whose source id is the entry and its version
   (`anime:52991@2026-12-16T09:00:00+00:00`), so a change is announced and an unchanged entry is
   not; its fields are the entry now (`kind`, `malId`, `title`, `englishTitle`, `mediaType`,
   `status`, `score`, `progress`, `total`, `startDate`, `finishDate`, `timesAgain`, `updatedAt`).
-  A rule applies each to media.
+  A rule applies each to media. Each fetch also keeps the anime being watched and planned, and those of
+  the last, this and the next season, for the upcoming anime and the source `anime`.
 
 - **Steam** (`steam`, coded, off until switched on): the owner's games through Steam's Web API
   (`IPlayerService/GetOwnedGames`) with the owner's key and SteamID64 (the Steam connection; the
@@ -66,6 +67,9 @@ A source is read by an adapter of its kind. These adapters are available.
 
 - **Hungarian cinema** (`hucinema`, coded, off until switched on, no connection): what opens in Hungarian
   cinemas, from the film distributors' weekly schedule. See "Hungarian cinema calendar" below.
+
+- **Anime** (`anime`, coded, off until switched on, no connection): the owner's anime found among what the
+  source `nyaa` brought in. See "Anime" below.
 
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
@@ -338,3 +342,33 @@ Group by fields.channelId, display fields.channel and publishedAt, deduplicate b
 sourceItemId. A report should take its cutoff before reading, handle Budapest calendar
 boundaries as instants, and only save the cutoff after all pages succeed and Sources
 shows no failed or pending checks.
+
+## Anime
+
+The coded source `anime` asks nothing outside. It compares what the source `nyaa` keeps with the anime the
+source `myanimelist` keeps, and each release of one of the owner's anime is an item, announced as
+`sync.item.received`:
+
+- **Watching:** every episode past those watched already.
+- **Plan to watch:** the first upload only.
+- **Uploads that count:** SubsPlease's in 1080p; no batches. An episode is one item (`63367:12`), so a corrected
+  upload (`v2`) is not told again.
+
+    {"source":"anime","title":"Harbor Stars, episode 10","url":"https://nyaa.si/view/1",
+     "fields":{"malId":["7"],"anime":["Harbor Stars"],"originalTitle":["Hoshi no Minato"],"format":["tv"],
+               "list":["watching"],"episode":["10"],
+               "release":["[SubsPlease] Hoshi no Minato - 10 (1080p) [A1B2C3D4].mkv"]}}
+
+`list` is `watching` or `planned`. A movie has no `episode`.
+
+An anime is found by any of its titles, however they are punctuated, when it is out around that day. Failing
+that, by its title without season or subtitle, when only one series fits. Otherwise nothing is told.
+`syncUnmatchedAnime` lists the running anime that were not found for 10 days, with the names uploaded that belong
+to no anime known. `chooseSyncReleaseName` says which one is meant.
+
+It looks once an hour. To look as soon as something came in, a rule on `sync.item.received` from `nyaa` or
+`myanimelist` calls `sync_fetch_now` for it. The fetch is queued, so many asks at once make one. The worker makes it
+in one transaction: the items, their events and what is remembered change together.
+
+`syncUpcomingAnime(from, through, list)` gives the anime that start, from the same data. An anime known to the
+month only comes after that month's days.

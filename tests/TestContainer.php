@@ -7,6 +7,8 @@ namespace App\Tests;
 use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\AnimeStore;
+use App\Domain\AnimeUploads;
 use App\Domain\Announcements;
 use App\Domain\Calendar;
 use App\Domain\CinemaFilms;
@@ -29,6 +31,8 @@ use App\Domain\Steam;
 use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
+use App\Infrastructure\InMemory\InMemoryAnimeStore;
+use App\Infrastructure\InMemory\InMemoryAnimeUploads;
 use App\Infrastructure\InMemory\InMemoryAnnouncements;
 use App\Infrastructure\InMemory\InMemoryCinemaFilms;
 use App\Infrastructure\InMemory\InMemoryCinemaSchedule;
@@ -125,6 +129,8 @@ final class TestContainer
             Announcements::class => $announcements,
             InMemoryMyAnimeList::class => $myAnimeList,
             MyAnimeList::class => $myAnimeList,
+            AnimeStore::class => new InMemoryAnimeStore(),
+            AnimeUploads::class => new InMemoryAnimeUploads($items),
             InMemorySteam::class => $steam,
             Steam::class => $steam,
             InMemoryNCore::class => $ncore,

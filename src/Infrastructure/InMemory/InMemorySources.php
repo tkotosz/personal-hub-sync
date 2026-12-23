@@ -7,6 +7,7 @@ namespace App\Infrastructure\InMemory;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
+use App\Domain\AnimeStore;
 use App\Domain\CinemaSchedule;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
@@ -77,6 +78,7 @@ final class InMemorySources implements Sources, ListedSources
         $this->addOne(Tmdb::SOURCE_ID, 'tmdb', SourceKind::Tmdb, 1, $at);
         $this->addOne(Takeouts::SOURCE_ID, 'takeout', SourceKind::Takeout, 30, $at);
         $this->addOne(CinemaSchedule::SOURCE_ID, 'hucinema', SourceKind::HuCinema, 200, $at);
+        $this->addOne(AnimeStore::SOURCE_ID, 'anime', SourceKind::Anime, 200, $at);
     }
 
     /** @param non-empty-string $id */
@@ -87,6 +89,7 @@ final class InMemorySources implements Sources, ListedSources
             SourceKind::NCore => 900,
             SourceKind::YouTube => 7200,
             SourceKind::HuCinema => 43200,
+            SourceKind::MyAnimeList, SourceKind::Anime => 3600,
             default => 86400,
         });
         $keepCount = KeepCount::from($keep);

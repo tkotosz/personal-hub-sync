@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\MyAnimeList;
 
+use App\Domain\Anime;
+use App\Domain\AnimeListStatus;
+use App\Domain\AnimeSeason;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItem;
 use App\Domain\IncomingItems;
@@ -23,7 +26,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * The owner's public MyAnimeList lists through MyAnimeList's API v2 (`/users/<name>/animelist`,
  * `/mangalist`), with the app's client id in `X-MAL-CLIENT-ID` (the connection `myanimelist`
  * granted to sync: `client_id`, `username`; kept in memory only). Sorted by the list's last change,
- * newest first, a page of 1000 at a time, read until an entry changed before `since`. Give it an
+ * newest first, a page of 1000 at a time, read until an entry changed before `since`. Also the anime of
+ * one place of the list, and those of a season (`/anime/season/<year>/<season>`), with their dates. Give it an
  * HTTP client without a logger: the client id is in the headers.
  */
 final readonly class HttpMyAnimeList implements MyAnimeList
@@ -31,6 +35,7 @@ final readonly class HttpMyAnimeList implements MyAnimeList
     private const string API = 'https://api.myanimelist.net/v2';
     private const string PROVIDER = 'myanimelist';
     private const int PAGES = 20;
+    private const string TITLE = 'alternative_titles,media_type,start_date,end_date,status';
 
     public function __construct(private HttpClientInterface $http, private Connections $connections)
     {
@@ -38,23 +43,11 @@ final readonly class HttpMyAnimeList implements MyAnimeList
 
     public function changed(MyAnimeListList $list, ?string $since): IncomingItems|FetchProblem
     {
-        try {
-            $fields = $this->connections->credential(self::PROVIDER)->fields;
-        } catch (NoCredential $missing) {
-            return new FetchProblem(
-                "No MyAnimeList connection for sync ($missing->reason)",
-                'Fill the MyAnimeList connection (your MyAnimeList app\'s client id and your username) on the'
-                . ' Connections screen and grant it to sync.',
-                true,
-            );
-        } catch (ConnectionsUnavailable) {
-            return new FetchProblem('connections did not answer', 'Nothing, if it passes: the next fetch tries again.');
+        $account = $this->account();
+        if ($account instanceof FetchProblem) {
+            return $account;
         }
-        $clientId = trim($fields['client_id'] ?? '');
-        $username = trim($fields['username'] ?? '');
-        if ($clientId === '' || $username === '') {
-            return self::refused('the connection lacks the client id or the username');
-        }
+        [$clientId, $username] = $account;
         $url = self::API . '/users/' . rawurlencode($username) . "/{$list->value}list?" . http_build_query([
             'fields' => 'list_status,alternative_titles,media_type,num_episodes,num_chapters',
             'sort' => 'list_updated_at',
@@ -63,7 +56,7 @@ final readonly class HttpMyAnimeList implements MyAnimeList
         ]);
         $items = [];
         for ($page = 0; $page < self::PAGES && $url !== null; ++$page) {
-            $answer = $this->get($url, $clientId, $list);
+            $answer = $this->get($url, $clientId, "$list->value list");
             if ($answer instanceof FetchProblem) {
                 return $answer;
             }
@@ -79,16 +72,134 @@ final readonly class HttpMyAnimeList implements MyAnimeList
                 }
                 $items[] = $item;
             }
-            $paging = is_array($answer['paging'] ?? null) ? $answer['paging'] : [];
-            $next = $paging['next'] ?? null;
-            $url = is_string($next) && str_starts_with($next, self::API . '/') ? $next : null;
+            $url = self::nextPage($answer);
         }
 
         return new IncomingItems($items);
     }
 
+    public function listed(AnimeListStatus $status): array|FetchProblem
+    {
+        $account = $this->account();
+
+        return $account instanceof FetchProblem ? $account : $this->anime(
+            '/users/' . rawurlencode($account[1]) . '/animelist?' . http_build_query([
+                'status' => $status->value,
+                'fields' => 'list_status,' . self::TITLE,
+                'limit' => 1000,
+                'nsfw' => 'true',
+            ]),
+            $account[0],
+            'anime list',
+            $status,
+        );
+    }
+
+    public function season(AnimeSeason $season): array|FetchProblem
+    {
+        $account = $this->account();
+
+        return $account instanceof FetchProblem ? $account : $this->anime(
+            "/anime/season/{$season->year}/{$season->name()}?" . http_build_query([
+                'fields' => self::TITLE,
+                'limit' => 500,
+            ]),
+            $account[0],
+            "{$season->name()} {$season->year} season",
+        );
+    }
+
+    /** @return array{string, string}|FetchProblem the client id and the username */
+    private function account(): array|FetchProblem
+    {
+        try {
+            $fields = $this->connections->credential(self::PROVIDER)->fields;
+        } catch (NoCredential $missing) {
+            return new FetchProblem(
+                "No MyAnimeList connection for sync ($missing->reason)",
+                'Fill the MyAnimeList connection (your MyAnimeList app\'s client id and your username) on the'
+                . ' Connections screen and grant it to sync.',
+                true,
+            );
+        } catch (ConnectionsUnavailable) {
+            return new FetchProblem('connections did not answer', 'Nothing, if it passes: the next fetch tries again.');
+        }
+        $clientId = trim($fields['client_id'] ?? '');
+        $username = trim($fields['username'] ?? '');
+
+        return $clientId === '' || $username === ''
+            ? self::refused('the connection lacks the client id or the username')
+            : [$clientId, $username];
+    }
+
+    /** @return list<Anime>|FetchProblem every page of the anime at this path */
+    private function anime(
+        string $path,
+        string $clientId,
+        string $what,
+        ?AnimeListStatus $status = null,
+    ): array|FetchProblem {
+        $anime = [];
+        $url = self::API . $path;
+        for ($page = 0; $page < self::PAGES && $url !== null; ++$page) {
+            $answer = $this->get($url, $clientId, $what);
+            if ($answer instanceof FetchProblem) {
+                return $answer;
+            }
+            foreach (is_array($answer['data'] ?? null) ? $answer['data'] : [] as $entry) {
+                $one = is_array($entry) ? self::title($entry, $status) : null;
+                if ($one !== null) {
+                    $anime[] = $one;
+                }
+            }
+            $url = self::nextPage($answer);
+        }
+
+        return $anime;
+    }
+
+    /** @param array<array-key, mixed> $entry */
+    private static function title(array $entry, ?AnimeListStatus $status): ?Anime
+    {
+        $node = is_array($entry['node'] ?? null) ? $entry['node'] : [];
+        $text = static fn (string $name): ?string
+            => is_string($node[$name] ?? null) && $node[$name] !== '' ? $node[$name] : null;
+        $id = $node['id'] ?? null;
+        $title = $text('title');
+        if (!is_int($id) || $title === null) {
+            return null;
+        }
+        $titles = is_array($node['alternative_titles'] ?? null) ? $node['alternative_titles'] : [];
+        $english = is_string($titles['en'] ?? null) && $titles['en'] !== '' ? $titles['en'] : null;
+        $others = is_array($titles['synonyms'] ?? null) ? $titles['synonyms'] : [];
+        $list = is_array($entry['list_status'] ?? null) ? $entry['list_status'] : [];
+        $watched = $list['num_episodes_watched'] ?? null;
+
+        return new Anime(
+            $id,
+            $title,
+            $english,
+            array_values(array_unique(array_filter([$title, $english, ...$others], is_string(...)))),
+            $text('media_type') ?? 'unknown',
+            $text('start_date'),
+            $text('end_date'),
+            $text('status') === 'finished_airing',
+            $status,
+            is_int($watched) ? $watched : 0,
+        );
+    }
+
+    /** @param array<array-key, mixed> $answer */
+    private static function nextPage(array $answer): ?string
+    {
+        $paging = is_array($answer['paging'] ?? null) ? $answer['paging'] : [];
+        $next = $paging['next'] ?? null;
+
+        return is_string($next) && str_starts_with($next, self::API . '/') ? $next : null;
+    }
+
     /** @return array<array-key, mixed>|FetchProblem */
-    private function get(string $url, string $clientId, MyAnimeListList $list): array|FetchProblem
+    private function get(string $url, string $clientId, string $what): array|FetchProblem
     {
         try {
             $response = $this->http->request('GET', $url, [
@@ -99,13 +210,13 @@ final readonly class HttpMyAnimeList implements MyAnimeList
             $body = $response->getContent(false);
         } catch (ExceptionInterface) {
             return new FetchProblem(
-                "MyAnimeList did not answer for the $list->value list",
+                "MyAnimeList did not answer for the $what",
                 'Nothing, if it passes: the next fetch tries again.',
             );
         }
         if ($status === 401 || $status === 403) {
             return self::refused(
-                "MyAnimeList answered HTTP $status for the $list->value list"
+                "MyAnimeList answered HTTP $status for the $what"
                 . ' (a private list, or the client id refused)',
             );
         }
@@ -114,7 +225,7 @@ final readonly class HttpMyAnimeList implements MyAnimeList
         }
         if ($status !== 200) {
             return new FetchProblem(
-                "MyAnimeList answered HTTP $status for the $list->value list",
+                "MyAnimeList answered HTTP $status for the $what",
                 'Nothing, if it passes: the next fetch tries again.',
             );
         }
@@ -122,7 +233,7 @@ final readonly class HttpMyAnimeList implements MyAnimeList
             $answer = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return new FetchProblem(
-                "MyAnimeList answered no JSON for the $list->value list",
+                "MyAnimeList answered no JSON for the $what",
                 'If it keeps failing, MyAnimeList changed its API: the myanimelist adapter needs a look.',
             );
         }

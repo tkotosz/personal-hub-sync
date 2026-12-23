@@ -4,21 +4,30 @@ declare(strict_types=1);
 
 namespace App\Application\FetchSource\Component;
 
+use App\Domain\AnimeListStatus;
+use App\Domain\AnimeSeason;
+use App\Domain\AnimeStore;
 use App\Domain\FetchProblem;
 use App\Domain\IncomingItems;
 use App\Domain\MyAnimeList;
 use App\Domain\MyAnimeListList;
 use App\Domain\Source;
+use Psr\Clock\ClockInterface;
 
 /**
  * A MyAnimeList source read: both lists, each from the newest change the last fetch saw (all of
  * them the first time). An entry changed again is a new item (its version is in its id); one seen
- * before is not. What is remembered: each list's newest change.
+ * before is not. What is remembered: each list's newest change. Then the anime being watched and planned are read in
+ * full, with those of the last, this and the next season, and kept: for the upcoming anime and the releases. When that
+ * fails, the changes are kept all the same.
  */
 final readonly class ReadMyAnimeList
 {
-    public function __construct(private MyAnimeList $myAnimeList)
-    {
+    public function __construct(
+        private MyAnimeList $myAnimeList,
+        private AnimeStore $store,
+        private ClockInterface $clock,
+    ) {
     }
 
     public function __invoke(Source $source): IncomingItems|FetchProblem
@@ -41,6 +50,29 @@ final readonly class ReadMyAnimeList
             }
         }
 
-        return new IncomingItems($items, $state);
+        return new IncomingItems($items, $state, $this->keepAnime());
+    }
+
+    private function keepAnime(): ?FetchProblem
+    {
+        $season = AnimeSeason::at($this->clock->now());
+        $kept = [];
+        foreach ([$season->previous(), $season, $season->next()] as $one) {
+            $anime = $this->myAnimeList->season($one);
+            if ($anime instanceof FetchProblem) {
+                return $anime;
+            }
+            $kept += array_column($anime, null, 'id');
+        }
+        foreach (AnimeListStatus::cases() as $status) {
+            $anime = $this->myAnimeList->listed($status);
+            if ($anime instanceof FetchProblem) {
+                return $anime;
+            }
+            $kept = array_column($anime, null, 'id') + $kept;
+        }
+        $this->store->replace(array_values($kept));
+
+        return null;
     }
 }
