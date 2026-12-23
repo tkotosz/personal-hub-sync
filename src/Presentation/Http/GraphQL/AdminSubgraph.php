@@ -235,6 +235,7 @@ final class AdminSubgraph
             'weeks' => array_map(static fn (TeletalMenu $menu): array => [
                 'week' => $menu->week->asString(),
                 'dishCount' => count($menu->dishes),
+                'days' => $menu->days(),
             ], $this->teletalMenus(new TeletalMenusQuery())),
             'source' => $this->source(Teletal::SOURCE_ID),
         ];

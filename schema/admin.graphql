@@ -320,6 +320,8 @@ type SyncTeletalWeek {
   week: String!
   "How many lines can be ordered in it, each day's counted."
   dishCount: Int!
+  "The days its menu has something for, in order. 1: Monday, 7: Sunday."
+  days: [Int!]!
 }
 "What a line of the menu is; a set menu has none."
 enum SyncTeletalDishType {
