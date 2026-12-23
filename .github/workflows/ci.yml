@@ -42,7 +42,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-          extensions: amqp, opentelemetry, pdo_pgsql, pdo_sqlite
+          extensions: amqp, gd, opentelemetry, pdo_pgsql, pdo_sqlite
 
       - name: Validate composer.json
         run: composer validate --strict

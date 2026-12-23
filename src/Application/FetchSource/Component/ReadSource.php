@@ -20,7 +20,7 @@ use RuntimeException;
 /**
  * The source read by what reads its kind: a feed by the feed reader, IMDb by `ReadImdb`,
  * MyAnimeList by `ReadMyAnimeList`, Steam by its games list, nCore by its uploads,
- * Takeouts by `ReadTakeout`.
+ * Takeouts by `ReadTakeout`, the Hungarian cinema schedule by `ReadCinemaSchedule`.
  */
 final readonly class ReadSource
 {
@@ -35,6 +35,7 @@ final readonly class ReadSource
         private Discovery $discovery,
         private Tmdb $tmdb,
         private ReadTakeout $takeout,
+        private ReadCinemaSchedule $cinema,
     ) {
     }
 
@@ -55,6 +56,7 @@ final readonly class ReadSource
             SourceKind::Discovery => $this->discovery->scan($source),
             SourceKind::NCore => $this->ncore->latest(),
             SourceKind::Takeout => ($this->takeout)($source),
+            SourceKind::HuCinema => ($this->cinema)($source),
         });
     }
 }

@@ -6,6 +6,7 @@ namespace App\Tests\Contract;
 
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
+use App\Domain\CinemaSchedule;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
@@ -147,7 +148,7 @@ final class StoresTest extends TestCase
         );
         self::assertSame(
             [$telex->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
-                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID],
+                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID],
             array_map(static fn (Source $s): string => $s->id, $sources->all()),
         );
         $imdb = $sources->named(self::sourceName('imdb'));
@@ -180,12 +181,12 @@ final class StoresTest extends TestCase
         self::assertSame(2, $page->sources[0]->itemCount);
         self::assertEquals(new DateTimeImmutable('2026-12-16T09:00:00.001Z'), $page->sources[0]->newestItemAt);
         self::assertTrue($page->hasNextPage);
-        self::assertSame(11, $page->totalCount);
+        self::assertSame(12, $page->totalCount);
 
-        $rest = $sources->page(10, $telex->id);
+        $rest = $sources->page(11, $telex->id);
         self::assertSame(
             [$hvg->id, self::IMDB, self::MYANIMELIST, self::STEAM, self::NCORE, self::DISCOVERY, self::TMDB,
-                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID],
+                self::GOODREADS, YouTube::SOURCE_ID, Takeouts::SOURCE_ID, CinemaSchedule::SOURCE_ID],
             array_map(static fn ($s) => $s->source->id, $rest->sources),
         );
         self::assertSame(0, $rest->sources[0]->itemCount);
@@ -629,18 +630,18 @@ final class StoresTest extends TestCase
                 return new MockResponse('', ['error' => 'fixture-only']);
             }
             if (str_contains($url, 'discover/movie')) {
-                $hu = str_contains($url, 'region=HU');
+                self::assertStringContainsString('region=US', $url);
                 self::assertStringContainsString('release_date.gte=2026-12-14', $url);
                 self::assertStringContainsString('release_date.lte=2027-01-12', $url);
                 self::assertStringContainsString('with_release_type=3%7C2', $url);
                 $page = str_contains($url, 'page=2') ? 2 : 1;
-                if ($mode === 'partial' && $hu && $page === 2) {
+                if ($mode === 'partial' && $page === 2) {
                     return new MockResponse('{}');
                 }
-                $count = $mode === 'cancel' ? 0 : ($hu ? 2 : 1);
+                $count = $mode === 'cancel' ? 0 : 2;
                 return new MockResponse(json_encode([
                     'page' => $page, 'total_pages' => $count,
-                    'total_results' => $count + ($mode === 'short' && !$hu ? 1 : 0),
+                    'total_results' => $count + ($mode === 'short' ? 1 : 0),
                     'results' => $count === 0 ? [] : [['id' => $page]],
                 ]));
             }
@@ -652,13 +653,13 @@ final class StoresTest extends TestCase
                 'genres' => [['name' => 'Drama']],
                 'external_ids' => ['imdb_id' => $id === 1 ? 'tt99' : ($mode === 'move' ? 'tt88' : null)],
                 'release_dates' => ['results' => [
-                    ['iso_3166_1' => 'HU', 'release_dates' => [
+                    ['iso_3166_1' => 'US', 'release_dates' => [
                         ['type' => 1, 'release_date' => '2026-12-15'],
                         ['type' => 2, 'release_date' => '2026-12-16'],
                         ['type' => $id === 1 ? 3 : 4, 'release_date' => $regular . 'T23:30:00Z'],
                     ]],
-                    ['iso_3166_1' => 'US', 'release_dates' => [
-                        ['type' => $mode === 'partial' ? 1 : 3, 'release_date' => '2027-01-02'],
+                    ['iso_3166_1' => 'HU', 'release_dates' => [
+                        ['type' => 3, 'release_date' => '2027-01-02'],
                     ]],
                 ]],
             ]));
@@ -667,26 +668,23 @@ final class StoresTest extends TestCase
         $client = new TmdbClient($http, new Connections($http, 'service-token', $clock, 'http://connections:8080'));
         $tmdb = new PostgresTmdb($pdo, $client, $clock);
         self::assertNull(self::refreshCalendar($pdo, $tmdb));
-        self::assertSame(5, $provider->requests);
+        self::assertSame(4, $provider->requests);
         self::assertNull(self::refreshCalendar($pdo, $tmdb));
-        $hu = $tmdb->calendar('HU')->films;
-        self::assertSame(['2026-12-16', '2026-12-18'], array_column($hu, 'day'));
-        self::assertSame([true, false], array_column($hu, 'limited'));
-        self::assertSame([null, 'tt99'], array_column($hu, 'imdbId'));
-        self::assertSame('2027-01-02', $tmdb->calendar('US')->films[0]['day']);
+        $films = $tmdb->calendar('US')->films;
+        self::assertSame(['2026-12-16', '2026-12-18'], array_column($films, 'day'));
+        self::assertSame([true, false], array_column($films, 'limited'));
+        self::assertSame([null, 'tt99'], array_column($films, 'imdbId'));
         self::assertSame([], self::outbox($pdo));
         self::assertNull(new PostgresItems($pdo, new EventRecorder(new PdoOutbox($pdo), 'sync'))->item('tt99'));
 
         $provider->mode = 'short';
         self::assertNull(self::refreshCalendar($pdo, $tmdb));
-        self::assertSame('2027-01-02', $tmdb->calendar('US')->films[0]['day']);
+        self::assertSame($films, $tmdb->calendar('US')->films);
 
         $provider->mode = 'partial';
         self::assertNotNull(self::refreshCalendar($pdo, $tmdb));
-        self::assertSame($hu, $tmdb->calendar('HU')->films);
-        self::assertTrue($tmdb->calendar('HU')->stale);
-        self::assertSame([], $tmdb->calendar('US')->films);
-        self::assertFalse($tmdb->calendar('US')->stale);
+        self::assertSame($films, $tmdb->calendar('US')->films);
+        self::assertTrue($tmdb->calendar('US')->stale);
         foreach (['denied', 'timeout', 'limit'] as $mode) {
             $provider->mode = $mode;
             $asks = $provider->credentialAsks;
@@ -697,7 +695,7 @@ final class StoresTest extends TestCase
             }
             self::assertNotNull($failure);
             self::assertStringNotContainsString('fixture-only', $failure->message . $failure->whatToDo);
-            self::assertSame($hu, $tmdb->calendar('HU')->films);
+            self::assertSame($films, $tmdb->calendar('US')->films);
         }
         $before = $provider->requests;
         self::assertNotNull(self::refreshCalendar($pdo, $tmdb));
@@ -705,12 +703,12 @@ final class StoresTest extends TestCase
         $pdo->exec('UPDATE cinema_calendars SET retry_at = null');
         $provider->mode = 'move';
         self::assertNull(self::refreshCalendar($pdo, $tmdb));
-        self::assertFalse($tmdb->calendar('HU')->stale);
-        self::assertSame(['tt88', 'tt99'], array_column($tmdb->calendar('HU')->films, 'imdbId'));
-        self::assertSame('2027-01-03', $tmdb->calendar('HU')->films[1]['day']);
+        self::assertFalse($tmdb->calendar('US')->stale);
+        self::assertSame(['tt88', 'tt99'], array_column($tmdb->calendar('US')->films, 'imdbId'));
+        self::assertSame('2027-01-03', $tmdb->calendar('US')->films[1]['day']);
         $provider->mode = 'cancel';
         self::assertNull(self::refreshCalendar($pdo, $tmdb));
-        self::assertSame([], $tmdb->calendar('HU')->films);
+        self::assertSame([], $tmdb->calendar('US')->films);
     }
 
     /** @phpstan-impure */

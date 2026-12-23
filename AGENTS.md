@@ -3,7 +3,7 @@
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
 (its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
 personal-hub checks it. Everything runs in containers (`make test`, `make lint`), and needs only
-Docker. The image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
+Docker. The image has the PHP extensions the service needs (amqp, gd, pdo_pgsql, opentelemetry).
 
 **This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
 in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
@@ -88,7 +88,7 @@ when a release needs a new setting, container or event label, which then changes
 - `composer.lock` is committed. CI (`.github/workflows/ci.yml`) installs from it and audits it
   (`composer audit --locked`), weekly too. Composer runs on the host (it needs git for the VCS
   repositories): `composer require … --ignore-platform-req=ext-amqp
-  --ignore-platform-req=ext-opentelemetry --ignore-platform-req=ext-pdo_pgsql`.
+  --ignore-platform-req=ext-gd --ignore-platform-req=ext-opentelemetry --ignore-platform-req=ext-pdo_pgsql`.
 - Check every change with `make test` (Behat, PHPUnit) and `make lint` (PHPStan level max,
   strict rules, the layers; PHPCS: PSR-12, and classes imported with `use`, root-namespace ones
   too: `use RuntimeException;`, never `\RuntimeException`; `vendor/bin/phpcbf` fixes what it

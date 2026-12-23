@@ -6,6 +6,8 @@ use App\Application\ListExports\ReadModel\ListedExports;
 use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Domain\Announcements;
+use App\Domain\CinemaFilms;
+use App\Domain\CinemaSchedule;
 use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
@@ -21,6 +23,8 @@ use App\Domain\Steam;
 use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
+use App\Infrastructure\Cinema\HttpCinemaSchedule;
+use App\Infrastructure\Cinema\ScheduleSheet;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
@@ -33,6 +37,7 @@ use App\Infrastructure\Imdb\TitleBasics;
 use App\Infrastructure\MyAnimeList\HttpMyAnimeList;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresAnnouncements;
+use App\Infrastructure\Postgres\PostgresCinemaFilms;
 use App\Infrastructure\Postgres\PostgresDiscovery;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
@@ -203,6 +208,13 @@ return [
             $c->get(ClockInterface::class),
             $c->get(Environment::class)->variable('CONNECTIONS_URL') ?? 'http://connections:8080',
         ),
+    ),
+
+    // the Hungarian cinema calendar, from the distributors' weekly schedule (public, no connection)
+    CinemaFilms::class => PostgresCinemaFilms::class,
+    CinemaSchedule::class => static fn (): CinemaSchedule => new HttpCinemaSchedule(
+        HttpClient::create(),
+        new ScheduleSheet(),
     ),
 
     // the owner's public MyAnimeList lists, with the client id of the myanimelist connection

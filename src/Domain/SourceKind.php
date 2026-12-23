@@ -8,7 +8,8 @@ namespace App\Domain;
  * What reads a source: the feed adapter (any RSS or Atom feed, set up as data; its fetches give
  * items), or a coded adapter (`imdb`: its fetches give exports, files; `myanimelist` and
  * `steam`: items, one per change of a list entry or a game. nCore gives one item per movie or series upload; `takeout`:
- * exports, the Google Takeouts in the owner's Drive).
+ * exports, the Google Takeouts in the owner's Drive; `hucinema`: items, one per change of the Hungarian cinema
+ * calendar).
  */
 enum SourceKind: string
 {
@@ -21,6 +22,7 @@ enum SourceKind: string
     case NCore = 'ncore';
     case Tmdb = 'tmdb';
     case Takeout = 'takeout';
+    case HuCinema = 'hucinema';
     case Discovery = 'imdbdiscovery';
 
     /** Whether its fetches give exports (files) rather than items. */
@@ -34,7 +36,7 @@ enum SourceKind: string
     {
         return match ($this) {
             self::YouTube => 'youtube',
-            self::Feed, self::Discovery => null,
+            self::Feed, self::Discovery, self::HuCinema => null,
             self::Goodreads => 'goodreads',
             self::Imdb => 'imdb',
             self::MyAnimeList => 'myanimelist',

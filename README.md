@@ -64,6 +64,9 @@ A source is read by an adapter of its kind. These adapters are available.
   told: Google's schedule ends after a year. The rule [Takeout to photos](examples/takeout-to-photos.json)
   has files look at Drive, and starts the import.
 
+- **Hungarian cinema** (`hucinema`, coded, off until switched on, no connection): what opens in Hungarian
+  cinemas, from the film distributors' weekly schedule. See "Hungarian cinema calendar" below.
+
 Each source has a name (lowercase letters and digits, starting with a letter: `telex`, `hu444`;
 rules pick its items by it), is on or off, is fetched every `fetchEverySeconds` (5 minutes to 7
 days; 30 minutes by default), and keeps its newest `keep` items (1 to 1000; 200 by default) and
@@ -224,6 +227,40 @@ scan, and check worker logs and database space before retrying Fetch now. For a 
 above the cap, review the delta privately and adjust the guard deliberately before retrying.
 Never clear the index to recover. Budget space for staging, temporary joins and WAL as well as the index.
 
+## Hungarian cinema calendar
+
+The coded source `hucinema` reads the schedule that the association of the Hungarian film distributors
+(filmforgalmazok.hu) publishes every Thursday as a spreadsheet: every film planned, more than a year
+ahead. It is looked at twice a day. The file is downloaded only when its post is another one or was
+changed. The main worker fetches it, Fetch now too, in one transaction: the calendar, the items, their
+events and the source's status change together. `syncReleases(region: HU)` gives the calendar.
+
+Each change is an item, announced as `sync.item.received`. The field `change` says what it is:
+
+| `change` | When |
+|---|---|
+| `NEW` | The film was not in the calendar before |
+| `MOVED` | It opens on another day; `previousDay` is the old one |
+| `OPENS` | It opens within 7 days; looked at in every fetch, told once for a film and its day |
+
+    {"source":"hucinema","title":"Papírsárkányok","url":"https://www.imdb.com/title/tt9000001/",
+     "fields":{"change":["MOVED"],"key":["tt9000001"],"day":["2027-02-11"],"previousDay":["2027-01-28"],
+               "originalTitle":["Paper Kites"],"hungarianTitle":["Papírsárkányok"],
+               "imdbId":["tt9000001"],"genres":["Drama","Sci-Fi"],"genreText":["Drama, Sci-Fi"],
+               "distributor":["Example Film"],"ageRating":["12"]}}
+
+`title` is the Hungarian title, or the original one. `previousDay`, `hungarianTitle`, `imdbId`, `ageRating`
+and the link are there only when known. `key` stays the same for a film whatever changes about it: use it
+for `oncePer` in a rule. The first fetch fills the calendar and tells only what opens within 7 days.
+
+A film is known by its title, and by its IMDb id when the title was corrected. One that leaves the schedule
+leaves the calendar silently, and is remembered until 60 days after its day. The age rating and a start on
+another day than the row's stand in the title ("(16)", "09.02-től!") and are taken out of it.
+
+A schedule is refused, and the last good calendar stays, when the sheet, a heading or a day is not as
+expected, or it has less than half of the films to come of the last one. The source shows the problem, and
+also when no new schedule came for 21 days. Films about to open are told even then.
+
 ## TMDB cinema calendar
 
 The coded source `tmdb` starts off. In Connections create a TMDB fields connection with the
@@ -232,7 +269,7 @@ for a manual refresh or Switch on for daily refreshes. The server sends a Bearer
 only to api.themoviedb.org. No credential belongs in this repository or the app environment.
 
 The sync-tmdb worker locks the source while fetching, independently of feeds and IMDb Discovery.
-It reads Discover Movie pages for HU and US from Budapest Monday through day 30 inclusive,
+It reads Discover Movie pages for the US from Budapest Monday through day 30 inclusive,
 then requests movie details with release_dates and external_ids once per distinct ID. Only
 regional cinema dates count. The earliest regular opening wins over limited dates. The
 worker runs one request at a time, at most 600 per pass, 15 seconds per request and five
@@ -242,7 +279,7 @@ Each complete region replaces its current snapshot, including a confirmed empty 
 A failed region retains its previous snapshot. Old weeks disappear from reads on Monday,
 and the worker clears film data older than 31 days even with scheduling off. No items,
 exports, catalogue imports or release events are created. The admin query syncReleases
-accepts region, inclusive from and through dates (YYYY-MM-DD), first and after. Results
+gives it for the region US: it accepts region, inclusive from and through dates (YYYY-MM-DD), first and after. Results
 sort by day, title and numeric TMDB ID. Compare missingIds with totalCount to check mapping
 coverage. If refreshes fail, check Sources for the problem and each country's freshness.
 

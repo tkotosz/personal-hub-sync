@@ -9,6 +9,8 @@ use App\Application\ListItems\ReadModel\ListedItems;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Domain\Announcements;
 use App\Domain\Calendar;
+use App\Domain\CinemaFilms;
+use App\Domain\CinemaSchedule;
 use App\Domain\Discovery;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
@@ -28,6 +30,8 @@ use App\Domain\Takeouts;
 use App\Domain\Tmdb;
 use App\Domain\YouTube;
 use App\Infrastructure\InMemory\InMemoryAnnouncements;
+use App\Infrastructure\InMemory\InMemoryCinemaFilms;
+use App\Infrastructure\InMemory\InMemoryCinemaSchedule;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -85,6 +89,8 @@ final class TestContainer
         $steam = new InMemorySteam();
         $ncore = new InMemoryNCore();
         $takeouts = new InMemoryTakeouts($clock);
+        $cinemaFilms = new InMemoryCinemaFilms();
+        $cinemaSchedule = new InMemoryCinemaSchedule();
 
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
@@ -124,6 +130,9 @@ final class TestContainer
             InMemoryNCore::class => $ncore,
             InMemoryTakeouts::class => $takeouts,
             Takeouts::class => $takeouts,
+            CinemaFilms::class => $cinemaFilms,
+            InMemoryCinemaSchedule::class => $cinemaSchedule,
+            CinemaSchedule::class => $cinemaSchedule,
             Tmdb::class => new class implements Tmdb {
                 public function refresh(): null
                 {
@@ -132,7 +141,7 @@ final class TestContainer
 
                 public function calendar(string $region): Calendar
                 {
-                    return new Calendar([], null, false, false);
+                    return new Calendar([], null, false, false, Tmdb::SOURCE_ID);
                 }
             },
             Discovery::class => new class implements Discovery {

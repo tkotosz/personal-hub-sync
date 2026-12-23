@@ -150,7 +150,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             ['day' => '2026-12-31', 'imdbId' => 'tt1'],
             ['day' => '2027-01-01', 'imdbId' => null],
             ['day' => '2027-01-02', 'imdbId' => 'tt2'],
-        ], new DateTimeImmutable(), false, false));
+        ], new DateTimeImmutable(), false, false, self::ITEM));
         $answer = self::send(self::query(
             '{ syncReleases(region: US, from: "2026-12-31", through: "2027-01-01", first: 1, after: "MQ==")'
             . ' { nodes { day } totalCount missingIds pageInfo { hasNextPage endCursor } } }',
