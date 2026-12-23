@@ -143,7 +143,7 @@ final readonly class PostgresSources implements Sources, ListedSources
                 in_array(
                     $source->kind,
                     [SourceKind::Discovery, SourceKind::Tmdb, SourceKind::HuCinema, SourceKind::Anime,
-                        SourceKind::Movies],
+                        SourceKind::Movies, SourceKind::Teletal],
                     true,
                 )
                 && !$this->pdo->inTransaction()

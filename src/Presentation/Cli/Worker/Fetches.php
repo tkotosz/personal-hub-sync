@@ -93,7 +93,8 @@ final readonly class Fetches
             if (
                 in_array(
                     $source->kind,
-                    [SourceKind::Goodreads, SourceKind::HuCinema, SourceKind::Anime, SourceKind::Movies],
+                    [SourceKind::Goodreads, SourceKind::HuCinema, SourceKind::Anime, SourceKind::Movies,
+                        SourceKind::Teletal],
                     true,
                 )
                 && $worker !== null
