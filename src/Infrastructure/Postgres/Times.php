@@ -22,10 +22,10 @@ final readonly class Times
         return $time?->setTimezone(new DateTimeZone('UTC'))->format(self::WRITE);
     }
 
-    /** The column read as text, under its own name. */
-    public static function column(string $name): string
+    /** The column read as text, under its own name or the one given. */
+    public static function column(string $name, ?string $as = null): string
     {
-        return "to_char($name AT TIME ZONE 'UTC', " . self::TEXT . ") AS $name";
+        return "to_char($name AT TIME ZONE 'UTC', " . self::TEXT . ') AS ' . ($as ?? $name);
     }
 
     public static function read(mixed $value): ?DateTimeImmutable

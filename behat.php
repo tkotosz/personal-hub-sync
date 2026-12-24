@@ -21,6 +21,7 @@ use App\Tests\Application\ListUnmatchedAnimeContext;
 use App\Tests\Application\ListUpcomingAnimeContext;
 use App\Tests\Application\ListWaitedMoviesContext;
 use App\Tests\Application\MangaContext;
+use App\Tests\Application\MorningContext;
 use App\Tests\Application\MoviesContext;
 use App\Tests\Application\SourcesContext;
 use App\Tests\TestContainer;
@@ -60,6 +61,7 @@ return new Config()->withProfile(
             ListUpcomingAnimeContext::class,
             ListUnmatchedAnimeContext::class,
             ListWaitedMoviesContext::class,
+            MorningContext::class,
         ),
     ),
 );

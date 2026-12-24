@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
+use App\Domain\Edition\Topic;
 use DateTimeImmutable;
 use RuntimeException;
 
@@ -22,6 +23,7 @@ interface Sources
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,
+        Topic $topic = Topic::None,
     ): Source;
 
     /** @throws RuntimeException the store is down */

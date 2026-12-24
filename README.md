@@ -105,6 +105,27 @@ every item its feed still lists (one dropped while still listed would come back 
   warning, and `sync_sources_failing` counts the sources on whose fetches fail. A run that breaks
   (the database down) is a failed run, as anywhere.
 
+## The morning edition
+
+Every morning at 8:00 in Budapest the main worker makes an edition of what came since 8:00 the day before, and keeps it
+for good (`syncEdition`, `syncEditionDays`; the page Daybreak in the admin app shows it):
+
+- **News:** a feed's `topic` says which section its articles are for: `HUNGARY`, `WORLD`, `TECH` or `INTERESTS`. With
+  `NONE`, a new feed's, they are in no edition. Articles that tell the same story are one story, and the more papers
+  wrote about it, the higher it stands. Articles filed as paid for are left out.
+- **Videos:** the new ones of the YouTube channels, one a channel at first, those that rarely upload before the others.
+- **Cinema:** the films that open in Hungary on the day.
+
+A section shows at most 6 stories from Hungary, 5 of the world, 4 of tech, 3 of interests, 6 videos and 3 films;
+`sections` says how many there were. The owner is told through the notifier, unless the edition is over two hours late.
+
+Which articles tell the same story is found by comparing their meanings, which the platform's embedder gives
+(personal-hub `contract/embedder.md`, the setting `EMBEDDER_URL`). They are asked for as the articles come, 32 a minute.
+When the embedder does not answer, the edition is made ten minutes later, each article a story of its own.
+
+What the owner does with a story (`chooseSyncStory`: passed, saved, read) is kept with it, so it is the same on every
+device. Saved ones stay in `syncSavedStories` until they are read.
+
 ## Events
 
 `sync.item.received`, one per new item, the subject the item's id:
@@ -129,6 +150,9 @@ file on (`files_move`) and runs media's import on it.
 "problem", "ownerMustAct" }`; `sync.source.recovered` when a fetch works again: `{ "id", "source" }`.
 The failed fetches between the two are not announced.
 
+`sync.notification.requested` asks the notifier to tell the owner (personal-hub `contract/notifications.md`): that a
+source fails, and that the morning edition is out.
+
 `fields` are the source's own, each a list of texts; a feed's are `author`, `category` and
 `summary` (text without markup, at most 500 characters), each present only when the feed gives
 it. A rule picks a source's items with `source equals telex`. The service consumes no events.
@@ -136,10 +160,10 @@ it. A rule picks a source's items with `source equals telex`. The service consum
 ## API and tools
 
 Admin GraphQL (`schema/admin.graphql`): `syncSources`, `syncSource(id)`, `syncItems(source, since)`,
-`syncItem(id)`, `syncExports(source)`; `addSyncFeed`, `updateSyncSource`, `deleteSyncFeed` (the
-items go with it; feeds only), `fetchSyncSource`. Tools for Claude (`mcp-tools/admin.graphql`):
-`sync_sources`, `sync_items`, `sync_get`, `sync_exports`, `sync_fetch_now`, `sync_update_source`,
-`sync_add_feed`, `sync_delete_feed`.
+`syncItem(id)`, `syncExports(source)`, `syncEdition(day)`, `syncEditionDays`, `syncSavedStories`;
+`addSyncFeed`, `updateSyncSource`, `deleteSyncFeed` (the items go with it; feeds only), `fetchSyncSource`,
+`chooseSyncStory`. Tools for Claude (`mcp-tools/admin.graphql`): `sync_sources`, `sync_items`, `sync_get`,
+`sync_exports`, `sync_fetch_now`, `sync_update_source`, `sync_add_feed`, `sync_delete_feed`, `sync_edition`.
 
 Besides: `GET /health`, `GET /metrics` (Prometheus text, `sync_…`), `GET /mcp-tools/admin.graphql`;
 logs as JSON lines, traces through OpenTelemetry, failed runs kept to replay (below); migrations
@@ -166,6 +190,7 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 | `SERVICE_TOKEN` | Its identity towards connections and files |
 | `CONNECTIONS_URL` | The hub's connections, `http://connections:8080` |
 | `FILES_URL` | The hub's files, `http://files:8080` |
+| `EMBEDDER_URL` | The platform's embedder, `http://brain-embedder:8090`; optional, without it no two articles are one story |
 | `DISCOVERY_WORKER`, `TMDB_WORKER`, `YOUTUBE_WORKER` | `1` makes a worker do only that kind of source |
 | `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 

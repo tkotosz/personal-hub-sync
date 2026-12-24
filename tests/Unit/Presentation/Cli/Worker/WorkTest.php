@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Presentation\Cli\Worker;
 use AMQPChannel;
 use App\Presentation\Cli\Worker\FailedRounds;
 use App\Presentation\Cli\Worker\Fetches;
+use App\Presentation\Cli\Worker\Morning;
 use App\Presentation\Cli\Worker\Work;
 use App\Presentation\Cli\Worker\WorkerInput;
 use App\Tests\Support\TestClock;
@@ -53,7 +54,8 @@ final class WorkTest extends TestCase
         };
         $container = TestContainer::create();
         $fetches = new Fetches($container->get(Pipelines::class), $container->get(TestClock::class), $logger);
-        $work = new Work($pdo, self::createStub(AMQPChannel::class), $fetches, $logger);
+        $morning = new Morning($container->get(Pipelines::class), $logger);
+        $work = new Work($pdo, self::createStub(AMQPChannel::class), $fetches, $morning, $logger);
 
         $rounds = $work(new WorkerInput(pause: 0));
         $reported = 0;

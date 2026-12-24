@@ -14,6 +14,9 @@ use App\Domain\Calendar;
 use App\Domain\CinemaFilms;
 use App\Domain\CinemaSchedule;
 use App\Domain\Discovery;
+use App\Domain\Edition\Arrivals;
+use App\Domain\Edition\Editions;
+use App\Domain\Edition\Embedder;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
@@ -40,8 +43,11 @@ use App\Domain\YouTube;
 use App\Infrastructure\InMemory\InMemoryAnimeStore;
 use App\Infrastructure\InMemory\InMemoryAnimeUploads;
 use App\Infrastructure\InMemory\InMemoryAnnouncements;
+use App\Infrastructure\InMemory\InMemoryArrivals;
 use App\Infrastructure\InMemory\InMemoryCinemaFilms;
 use App\Infrastructure\InMemory\InMemoryCinemaSchedule;
+use App\Infrastructure\InMemory\InMemoryEditions;
+use App\Infrastructure\InMemory\InMemoryEmbedder;
 use App\Infrastructure\InMemory\InMemoryExports;
 use App\Infrastructure\InMemory\InMemoryFeeds;
 use App\Infrastructure\InMemory\InMemoryFiles;
@@ -111,6 +117,9 @@ final class TestContainer
         $cinemaFilms = new InMemoryCinemaFilms();
         $cinemaSchedule = new InMemoryCinemaSchedule();
 
+        $editions = new InMemoryEditions();
+        $embedder = new InMemoryEmbedder();
+
         return Kernel::boot(dirname(__DIR__), [
             InMemoryItems::class => $items,
             Items::class => $items,
@@ -139,6 +148,11 @@ final class TestContainer
                     return new IncomingExports([], []);
                 }
             },
+            Arrivals::class => new InMemoryArrivals($sources, $items),
+            InMemoryEditions::class => $editions,
+            Editions::class => $editions,
+            InMemoryEmbedder::class => $embedder,
+            Embedder::class => $embedder,
             InMemoryNotices::class => $notices,
             InMemoryAnnouncements::class => $announcements,
             Announcements::class => $announcements,

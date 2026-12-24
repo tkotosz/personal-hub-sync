@@ -11,6 +11,9 @@ use App\Domain\Announcements;
 use App\Domain\CinemaFilms;
 use App\Domain\CinemaSchedule;
 use App\Domain\Discovery;
+use App\Domain\Edition\Arrivals;
+use App\Domain\Edition\Editions;
+use App\Domain\Edition\Embedder;
 use App\Domain\Exports;
 use App\Domain\FeedReader;
 use App\Domain\Files;
@@ -33,6 +36,7 @@ use App\Domain\WaitedMovies;
 use App\Domain\YouTube;
 use App\Infrastructure\Cinema\HttpCinemaSchedule;
 use App\Infrastructure\Cinema\ScheduleSheet;
+use App\Infrastructure\Embedder\HttpEmbedder;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Feeds\FeedParser;
 use App\Infrastructure\Feeds\HttpFeedReader;
@@ -48,8 +52,10 @@ use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresAnimeStore;
 use App\Infrastructure\Postgres\PostgresAnimeUploads;
 use App\Infrastructure\Postgres\PostgresAnnouncements;
+use App\Infrastructure\Postgres\PostgresArrivals;
 use App\Infrastructure\Postgres\PostgresCinemaFilms;
 use App\Infrastructure\Postgres\PostgresDiscovery;
+use App\Infrastructure\Postgres\PostgresEditions;
 use App\Infrastructure\Postgres\PostgresExports;
 use App\Infrastructure\Postgres\PostgresItems;
 use App\Infrastructure\Postgres\PostgresMangaStore;
@@ -121,6 +127,14 @@ return [
     ListedSources::class => PostgresSources::class,
     Items::class => PostgresItems::class,
     ListedItems::class => PostgresItems::class,
+
+    // the morning edition: made of the items, the articles compared by the platform's embedder (EMBEDDER_URL)
+    Arrivals::class => PostgresArrivals::class,
+    Editions::class => PostgresEditions::class,
+    Embedder::class => static fn (Container $c): Embedder => new HttpEmbedder(
+        HttpClient::create(),
+        $c->get(Environment::class)->variable('EMBEDDER_URL'),
+    ),
 
     // feeds read from the web (the HTTP client's own time limits are set per request)
     FeedReader::class => static fn (): FeedReader => new HttpFeedReader(HttpClient::create(), new FeedParser()),

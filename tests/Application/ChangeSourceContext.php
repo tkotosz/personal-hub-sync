@@ -6,6 +6,7 @@ namespace App\Tests\Application;
 
 use App\Application\ChangeSource\ChangeSource;
 use App\Application\ChangeSource\Data\SourceChanges;
+use App\Domain\Edition\Topic;
 use App\Domain\InvalidFeedUrl;
 use App\Domain\InvalidFetchInterval;
 use App\Domain\InvalidKeepCount;
@@ -54,6 +55,18 @@ final class ChangeSourceContext implements Context
     public function theOwnerMovesTheSource(string $name, string $url): void
     {
         $this->change(new SourceChanges(Named::source($this->sources, $name)->id, feedUrl: $url));
+    }
+
+    #[When('the owner says that the source :name writes about :topic')]
+    public function theOwnerSaysWhatItWritesAbout(string $name, string $topic): void
+    {
+        $this->change(new SourceChanges(Named::source($this->sources, $name)->id, topic: Topic::from($topic)));
+    }
+
+    #[Then('the source :name writes about :topic')]
+    public function theSourceWritesAbout(string $name, string $topic): void
+    {
+        Assert::same(Named::source($this->sources, $name)->topic->value, $topic);
     }
 
     #[Then('the source :name is off')]

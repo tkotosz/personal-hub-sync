@@ -47,6 +47,7 @@ use App\Application\ShowSource\ShowSource;
 use App\Domain\Anime;
 use App\Domain\AnimeListStatus;
 use App\Domain\Calendar;
+use App\Domain\Edition\Topic;
 use App\Domain\Export;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
@@ -501,7 +502,8 @@ final class AdminGraphQLEndpointTest extends TestCase
         $change = StandIn::giving(self::source());
 
         $answer = self::send(self::query(
-            'mutation($id: ID!) { updateSyncSource(input: {id: $id, enabled: false, feedUrl: "https://telex.hu/x"}) '
+            'mutation($id: ID!) { updateSyncSource(input: {id: $id, enabled: false, feedUrl: "https://telex.hu/x",'
+            . ' topic: HUNGARY}) '
             . '{ source { id } userErrors { code } } }',
             ['id' => self::ID],
         ), [
@@ -510,7 +512,7 @@ final class AdminGraphQLEndpointTest extends TestCase
         ]);
 
         self::assertEquals(
-            new SourceChanges(self::ID, false, null, null, 'https://telex.hu/x'),
+            new SourceChanges(self::ID, false, null, null, 'https://telex.hu/x', topic: Topic::Hungary),
             $change->received(),
         );
         self::assertSame(

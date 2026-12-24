@@ -22,9 +22,9 @@ use Turnout\Pipeline\Stop;
 
 /**
  * The worker's rounds, until asked to stop: the outbox sent to the broker, then, once a minute, the
- * sources due fetched (`Fetches`). The service consumes no events. A round that fails is logged
- * and the next one tries again (a broker restarting, a database busy). After each round it
- * reports, so a stop (Ctrl+C, SIGTERM from `docker stop`) ends it between rounds.
+ * sources due fetched (`Fetches`) and the morning edition seen to (`Morning`). The service consumes
+ * no events. A round that fails is logged and the next one tries again (a broker restarting, a
+ * database busy). After each round it reports, so a stop (Ctrl+C, SIGTERM from `docker stop`) ends it between rounds.
  */
 final readonly class Work
 {
@@ -32,6 +32,7 @@ final readonly class Work
         private PDO $pdo,
         private AMQPChannel $channel,
         private Fetches $fetches,
+        private Morning $morning,
         private LoggerInterface $logger,
     ) {
     }
@@ -145,7 +146,12 @@ final readonly class Work
                 return $this->fetches->due($lastRun, null, $this->pdo);
             }
             $discovery = getenv('DISCOVERY_WORKER') === '1' ? $this->pdo : null;
-            return $this->fetches->due($lastRun, $discovery, worker: $this->pdo);
+            $looked = $this->fetches->due($lastRun, $discovery, worker: $this->pdo);
+            if ($discovery === null && $looked !== $lastRun) {
+                $this->morning->look();
+            }
+
+            return $looked;
         } finally {
             $scope->detach();
         }

@@ -42,6 +42,7 @@ use App\Application\ShowItem\ShowItem;
 use App\Application\ShowSource\ShowSource;
 use App\Domain\Anime;
 use App\Domain\AnimeListStatus;
+use App\Domain\Edition\Topic;
 use App\Domain\Export;
 use App\Domain\FetchProblem;
 use App\Domain\InvalidFeedUrl;
@@ -98,6 +99,7 @@ final class AdminSubgraph
         return $this->subgraph ??= new Subgraph(
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
+                ...new MorningEditions($this->pipelines)->resolvers(),
                 'Query.syncReleases' => fn (mixed $root, array $args): array => $this->releases($args),
                 'Query.syncUpcomingAnime' => fn (mixed $root, array $args): array => $this->upcomingAnime($args),
                 'Query.syncUnmatchedAnime' => fn (): array => $this->unmatchedAnime(),
@@ -457,6 +459,7 @@ final class AdminSubgraph
             self::itemLink($input) ?? ItemLink::Link,
             is_int($input['fetchEverySeconds'] ?? null) ? $input['fetchEverySeconds'] : 1800,
             is_int($input['keep'] ?? null) ? $input['keep'] : 200,
+            self::topic($input) ?? Topic::None,
         ));
 
         return match (true) {
@@ -492,6 +495,7 @@ final class AdminSubgraph
             is_int($input['keep'] ?? null) ? $input['keep'] : null,
             is_string($input['feedUrl'] ?? null) ? $input['feedUrl'] : null,
             self::itemLink($input),
+            self::topic($input),
         ));
 
         return match (true) {
@@ -503,7 +507,7 @@ final class AdminSubgraph
             ),
             $source instanceof NotAFeed => [
                 'source' => null,
-                'userErrors' => [self::notAFeed($source, ['input', 'feedUrl'])],
+                'userErrors' => [self::notAFeed($source, ['input', self::feedOnly($input)])],
             ],
             default => ['source' => null, 'userErrors' => [self::userError($source, 'feedUrl')]],
         };
@@ -690,6 +694,7 @@ final class AdminSubgraph
             'keep' => $source->keep->count(),
             'feedUrl' => $source->feedUrl?->asString(),
             'itemLink' => strtoupper($source->itemLink->value),
+            'topic' => strtoupper($source->topic->value),
             'announcing' => $source->announcing,
             'createdAt' => self::time($source->createdAt),
             'status' => [
@@ -818,6 +823,24 @@ final class AdminSubgraph
         $value = $input['itemLink'] ?? null;
 
         return is_string($value) ? ItemLink::tryFrom(strtolower($value)) : null;
+    }
+
+    /** @param array<string, mixed> $input */
+    private static function topic(array $input): ?Topic
+    {
+        $value = $input['topic'] ?? null;
+
+        return is_string($value) ? Topic::tryFrom(strtolower($value)) : null;
+    }
+
+    /**
+     * The setting given that only a feed has.
+     *
+     * @param array<string, mixed> $input
+     */
+    private static function feedOnly(array $input): string
+    {
+        return array_find(['feedUrl', 'itemLink'], static fn (string $name): bool => isset($input[$name])) ?? 'topic';
     }
 
     /**

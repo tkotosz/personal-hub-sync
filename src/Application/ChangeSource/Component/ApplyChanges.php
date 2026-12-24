@@ -12,7 +12,7 @@ use App\Domain\SourceNotFound;
 use App\Domain\Sources;
 
 /**
- * The source found and its settings changed and saved (a feed URL and item link only a feed's). A
+ * The source found and its settings changed and saved (a feed URL, item link and topic only a feed's). A
  * smaller keep count takes effect at the
  * next fetch, when the items the source still lists are known (`Items::keepNew()`). The store can
  * be down: that throws.
@@ -29,7 +29,8 @@ final readonly class ApplyChanges
         if ($source === null) {
             return new SourceNotFound($changes->id);
         }
-        if ($source->kind !== SourceKind::Feed && ($changes->feedUrl !== null || $changes->itemLink !== null)) {
+        $ofFeeds = [$changes->feedUrl, $changes->itemLink, $changes->topic];
+        if ($source->kind !== SourceKind::Feed && $ofFeeds !== [null, null, null]) {
             return new NotAFeed($source->name);
         }
         $changed = $source->withSettings(
@@ -38,6 +39,7 @@ final readonly class ApplyChanges
             $changes->keep ?? $source->keep,
             $changes->feedUrl,
             $changes->itemLink ?? $source->itemLink,
+            $changes->topic ?? $source->topic,
         );
         $this->sources->save($changed);
 
