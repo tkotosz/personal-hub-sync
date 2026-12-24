@@ -35,6 +35,14 @@ Feature: Change a source
     Then nothing is announced
     And the source "telex" is announcing
 
+  Scenario: What a feed writes about is said later
+    When the owner says that the source "telex" writes about "hungary"
+    Then the source "telex" writes about "hungary"
+
+  Scenario: Only a feed writes about something
+    When the owner says that the source "imdb" writes about "tech"
+    Then it is refused: imdb is no feed
+
   Scenario: imdb takes no feed URL
     When the owner moves the source "imdb" to "https://example.org/feed"
     Then it is refused: imdb is no feed

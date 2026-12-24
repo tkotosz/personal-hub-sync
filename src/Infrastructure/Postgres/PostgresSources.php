@@ -7,6 +7,7 @@ namespace App\Infrastructure\Postgres;
 use App\Application\ListSources\ReadModel\ListedSource;
 use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
+use App\Domain\Edition\Topic;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\ItemLink;
@@ -33,7 +34,7 @@ final readonly class PostgresSources implements Sources, ListedSources
 {
     private const string COLUMNS
         = 'id, name, kind, enabled, fetch_every_seconds, keep, feed_url, feed_item_link, announcing, state,'
-        . ' fetch_asked';
+        . ' fetch_asked, topic';
 
     public function __construct(private PDO $pdo)
     {
@@ -46,6 +47,7 @@ final readonly class PostgresSources implements Sources, ListedSources
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,
+        Topic $topic = Topic::None,
     ): Source {
         $source = new Source(
             Uuid7::at($at),
@@ -58,10 +60,12 @@ final readonly class PostgresSources implements Sources, ListedSources
             $itemLink,
             false,
             $at,
+            topic: $topic,
         );
         try {
             $this->pdo->prepare(
-                'INSERT INTO sources (' . self::COLUMNS . ', created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO sources (' . self::COLUMNS . ', created_at)'
+                . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             )->execute([
                 $source->id,
                 $name->asString(),
@@ -74,6 +78,7 @@ final readonly class PostgresSources implements Sources, ListedSources
                 'false',
                 '{}',
                 'false',
+                $topic->value,
                 Times::write($at),
             ]);
         } catch (PDOException $exception) {
@@ -162,7 +167,7 @@ final readonly class PostgresSources implements Sources, ListedSources
             }
             $this->pdo->prepare(
                 'UPDATE sources SET enabled = ?, fetch_every_seconds = ?, keep = ?, feed_url = ?, feed_item_link = ?,'
-                . ' announcing = ?, state = CAST(? AS jsonb), fetch_asked = ?,'
+                . ' topic = ?, announcing = ?, state = CAST(? AS jsonb), fetch_asked = ?,'
                 . ' last_fetch_at = ?, last_success_at = ?, failing_since = ?, problem_at = ?, problem_message = ?,'
                 . ' problem_what_to_do = ?, problem_owner_must_act = ?, notice_sent_at = ? WHERE id = ?',
             )->execute([
@@ -171,6 +176,7 @@ final readonly class PostgresSources implements Sources, ListedSources
                 $source->keep->count(),
                 $source->feedUrl?->asString(),
                 $source->itemLink->value,
+                $source->topic->value,
                 $source->announcing ? 'true' : 'false',
                 json_encode((object) $source->state),
                 $source->fetchAsked ? 'true' : 'false',
@@ -305,8 +311,10 @@ final readonly class PostgresSources implements Sources, ListedSources
         $url = is_string($row['feed_url'] ?? null) ? FeedUrl::from($row['feed_url']) : null;
         $createdAt = Times::read($row['created_at'] ?? null);
         $itemLink = ItemLink::tryFrom(is_string($row['feed_item_link'] ?? null) ? $row['feed_item_link'] : '');
+        $topic = Topic::tryFrom(is_string($row['topic'] ?? null) ? $row['topic'] : '');
         if (
-            $itemLink === null || !is_string($id) || $id === '' || !$name instanceof SourceName || $kind === null
+            $itemLink === null || $topic === null || !is_string($id) || $id === ''
+            || !$name instanceof SourceName || $kind === null
             || !$interval instanceof FetchInterval || !$keep instanceof KeepCount
             || ($url !== null && !$url instanceof FeedUrl) || $createdAt === null
         ) {
@@ -339,6 +347,7 @@ final readonly class PostgresSources implements Sources, ListedSources
             ),
             self::state($row['state'] ?? null),
             (bool) ($row['fetch_asked'] ?? false),
+            $topic,
         );
     }
 

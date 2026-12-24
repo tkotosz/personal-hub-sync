@@ -5,7 +5,7 @@ query SyncSources($first: Int = 50, $after: String)
 @mcpTool(name: "sync_sources", description: "Lists the outside sources the hub follows (news sites' feeds, nyaa, the owner's IMDb and Goodreads accounts), oldest first: each with its id, name, kind (FEED, YOUTUBE, NCORE, IMDBDISCOVERY, HUCINEMA, ANIME, MOVIES, MANGA, MYANIMELIST and STEAM give items, IMDB, GOODREADS and TAKEOUT give exports), settings, how many items are kept, the connection it needs, and its status (last fetch, last success, failing since, the last problem and what to do about it). Use the id for the other sync tools, the name for sync_items and sync_exports.") {
   syncSources(first: $first, after: $after) {
     nodes {
-      id name kind enabled fetchEverySeconds keep feedUrl itemLink announcing createdAt itemCount newestItemAt connection givesExports fetchAsked youtubeStatus { identity name count refreshedAt incomplete interval } discoveryStats { movies changes seconds scans }
+      id name kind enabled fetchEverySeconds keep feedUrl itemLink topic announcing createdAt itemCount newestItemAt connection givesExports fetchAsked youtubeStatus { identity name count refreshedAt incomplete interval } discoveryStats { movies changes seconds scans }
       status { lastFetchAt lastSuccessAt failingSince lastProblem { at message whatToDo } }
     }
     pageInfo { hasNextPage endCursor }
@@ -28,6 +28,15 @@ query SyncItems($source: String, $since: DateTime, $first: Int = 20, $after: Str
     nodes { id source title url publishedAt firstSeenAt fields { name values } }
     pageInfo { hasNextPage endCursor }
     totalCount
+  }
+}
+
+query SyncEdition($day: String)
+@mcpTool(name: "sync_edition", description: "The owner's morning edition (Daybreak) of a day (YYYY-MM-DD), or the latest: the stories picked from the news feeds, YouTube and the cinema calendar at 8:00 Budapest time. Each has its section, title, summary, source, link, the other papers that wrote about it (the more, the bigger the story) and what the owner did with it (PASSED, SAVED to read later, READ, or null). `sections` says how many stories there were to choose from. Null when that day has none.") {
+  syncEdition(day: $day) {
+    day madeAt
+    stories { id section title summary source url publishedAt papers { source title url } choice }
+    sections { section found shown }
   }
 }
 
@@ -60,18 +69,18 @@ mutation SyncFetchNow($id: ID!)
   }
 }
 
-mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, $keep: Int, $feedUrl: String, $itemLink: SyncItemLink)
-@mcpTool(name: "sync_update_source", description: "Changes a source (by its id from sync_sources): switch it on or off (`enabled`), how often it is fetched (`fetchEverySeconds`, 300 to 604800), how many items are kept (`keep`, 1 to 1000), a feed's URL, which field of its items is their page (`itemLink`: LINK, or GUID for a torrent site whose link is the .torrent file). Leave out what stays. After a URL change the next fetch that works announces nothing. userErrors explains a refused value.") {
-  updateSyncSource(input: { id: $id, enabled: $enabled, fetchEverySeconds: $fetchEverySeconds, keep: $keep, feedUrl: $feedUrl, itemLink: $itemLink }) {
-    source { id name enabled fetchEverySeconds keep feedUrl itemLink announcing }
+mutation SyncUpdateSource($id: ID!, $enabled: Boolean, $fetchEverySeconds: Int, $keep: Int, $feedUrl: String, $itemLink: SyncItemLink, $topic: SyncTopic)
+@mcpTool(name: "sync_update_source", description: "Changes a source (by its id from sync_sources): switch it on or off (`enabled`), how often it is fetched (`fetchEverySeconds`, 300 to 604800), how many items are kept (`keep`, 1 to 1000), a feed's URL, which field of its items is their page (`itemLink`: LINK, or GUID for a torrent site whose link is the .torrent file), which section of the morning edition its articles are for (`topic`: HUNGARY, WORLD, TECH, INTERESTS or NONE). Leave out what stays. After a URL change the next fetch that works announces nothing. userErrors explains a refused value.") {
+  updateSyncSource(input: { id: $id, enabled: $enabled, fetchEverySeconds: $fetchEverySeconds, keep: $keep, feedUrl: $feedUrl, itemLink: $itemLink, topic: $topic }) {
+    source { id name enabled fetchEverySeconds keep feedUrl itemLink topic announcing }
     userErrors { path code message }
   }
 }
 
-mutation SyncAddFeed($name: String!, $url: String!, $itemLink: SyncItemLink = LINK, $fetchEverySeconds: Int = 1800, $keep: Int = 200)
-@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed, a torrent site's uploads). For nCore use the built-in ncore source and Connections. Never supply its private feed URL. `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. `itemLink`: which field of its items is their page: LINK (default), or GUID for a torrent site whose link is the .torrent file (nyaa). Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
-  addSyncFeed(input: { name: $name, url: $url, itemLink: $itemLink, fetchEverySeconds: $fetchEverySeconds, keep: $keep }) {
-    source { id name feedUrl itemLink fetchEverySeconds keep enabled }
+mutation SyncAddFeed($name: String!, $url: String!, $itemLink: SyncItemLink = LINK, $fetchEverySeconds: Int = 1800, $keep: Int = 200, $topic: SyncTopic = NONE)
+@mcpTool(name: "sync_add_feed", description: "Follows a new RSS or Atom feed (a news site, a blog, a YouTube channel's feed, a torrent site's uploads). For nCore use the built-in ncore source and Connections. Never supply its private feed URL. `name`: lowercase letters and digits, starting with a letter (e.g. telex, hu444); rules pick its items by it. `itemLink`: which field of its items is their page: LINK (default), or GUID for a torrent site whose link is the .torrent file (nyaa). Fetched every `fetchEverySeconds` (default 30 minutes), the newest `keep` items kept (default 200). `topic`: which section of the morning edition (Daybreak) its articles are for: HUNGARY, WORLD, TECH, INTERESTS, or NONE (default) to leave them out. Its first fetch only fills the store; later new items are announced as sync.item.received events. userErrors explains a refused value or a name taken.") {
+  addSyncFeed(input: { name: $name, url: $url, itemLink: $itemLink, fetchEverySeconds: $fetchEverySeconds, keep: $keep, topic: $topic }) {
+    source { id name feedUrl itemLink topic fetchEverySeconds keep enabled }
     userErrors { path code message }
   }
 }

@@ -36,6 +36,7 @@ final readonly class CheckChanges
                 $keep,
                 $url,
                 $changes->itemLink,
+                $changes->topic,
             ),
         };
     }

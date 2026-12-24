@@ -41,6 +41,17 @@ enum SyncItemLink {
   GUID
 }
 
+"What a feed writes about: the section of the morning edition its articles are for."
+enum SyncTopic {
+  HUNGARY
+  WORLD
+  TECH
+  "What the owner reads for pleasure: cycling, science, programming."
+  INTERESTS
+  "Not in the edition."
+  NONE
+}
+
 """
 A source the sync service follows. Its new items are announced as sync.item.received events, except
 on the first fetch that works after it was added or its URL changed (that fetch only fills the store).
@@ -60,6 +71,8 @@ type SyncSource {
   feedUrl: String
   "A feed's: which field of its items is their page (url)."
   itemLink: SyncItemLink!
+  "A feed's: which section of the morning edition its articles are for; NONE for other kinds."
+  topic: SyncTopic!
   "Whether new items are announced: false until a fetch works after the source was added or its URL changed."
   announcing: Boolean!
   createdAt: DateTime!
@@ -206,6 +219,8 @@ input AddSyncFeedInput {
   fetchEverySeconds: Int = 1800
   "How many items to keep, the newest: 1 to 1000."
   keep: Int = 200
+  "Which section of the morning edition its articles are for."
+  topic: SyncTopic = NONE
 }
 
 input UpdateSyncSourceInput {
@@ -218,6 +233,8 @@ input UpdateSyncSourceInput {
   feedUrl: String
   "Which field of a feed's items is their page, from the next fetch on (items kept keep theirs)."
   itemLink: SyncItemLink
+  "Which section of the morning edition a feed's articles are for, from the next edition on."
+  topic: SyncTopic
 }
 
 enum SyncRegion { HU US }
@@ -370,7 +387,91 @@ type SyncMangaPayload {
   manga: SyncManga
   userErrors: [UserError!]!
 }
+enum SyncSection {
+  HUNGARY
+  WORLD
+  TECH
+  INTERESTS
+  "New videos of the YouTube channels followed."
+  VIDEOS
+  "Films that open in Hungary on the day."
+  CINEMA
+}
+
+"What the owner did with a story."
+enum SyncStoryChoice {
+  "Not interested."
+  PASSED
+  "To read later."
+  SAVED
+  "Opened."
+  READ
+}
+
+"The same story in another paper."
+type SyncPaper {
+  "The source's name."
+  source: String!
+  title: String!
+  url: String!
+}
+
+"A story of a morning edition: a copy, so it stays when the article it was made of is not kept any more."
+type SyncStory {
+  id: ID!
+  "The edition's day, YYYY-MM-DD."
+  day: String!
+  section: SyncSection!
+  title: String!
+  "Text without markup, or empty."
+  summary: String!
+  "The source's name; a video's channel; empty for a film."
+  source: String!
+  "Null for a film without an IMDb page."
+  url: String
+  publishedAt: DateTime
+  "The other papers that wrote about it: the more, the higher it stands."
+  papers: [SyncPaper!]!
+  "Null when the owner did nothing with it yet."
+  choice: SyncStoryChoice
+}
+
+type SyncSectionCount {
+  section: SyncSection!
+  "How many stories there were to choose from."
+  found: Int!
+  "How many of them are in the edition."
+  shown: Int!
+}
+
+"The morning edition: what came between 8:00 in Budapest the day before and 8:00 on its day."
+type SyncEdition {
+  "YYYY-MM-DD"
+  day: String!
+  madeAt: DateTime!
+  "In the order to show them, the sections mixed."
+  stories: [SyncStory!]!
+  sections: [SyncSectionCount!]!
+}
+
+input ChooseSyncStoryInput {
+  id: ID!
+  "Null takes back what was done before."
+  choice: SyncStoryChoice
+}
+
+type SyncStoryPayload {
+  story: SyncStory
+  userErrors: [UserError!]!
+}
+
 type Query {
+  "The morning edition of a day (YYYY-MM-DD), or the latest; null when there is none."
+  syncEdition(day: String): SyncEdition
+  "The days that have an edition, the latest first, at most 60."
+  syncEditionDays: [String!]!
+  "The stories saved to read later, of every edition, the last saved first."
+  syncSavedStories: [SyncStory!]!
   "The movies waited for: those on the owner's IMDb watchlist, by title."
   syncWaitedMovies: [SyncWaitedMovie!]!
   "The manga the owner is reading, by title."
@@ -393,6 +494,8 @@ type Query {
 }
 
 type Mutation {
+  "Passes a story of a morning edition, saves it for later, marks it read, or takes that back."
+  chooseSyncStory(input: ChooseSyncStoryInput!): SyncStoryPayload!
   "Follows a feed: fetched at once by the next schedule round; its first fetch only fills the store."
   addSyncFeed(input: AddSyncFeedInput!): SyncSourcePayload!
   "Switches a source on or off, or changes its settings."

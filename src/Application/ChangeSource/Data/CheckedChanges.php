@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\ChangeSource\Data;
 
+use App\Domain\Edition\Topic;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\ItemLink;
@@ -21,6 +22,7 @@ final readonly class CheckedChanges
         public ?KeepCount $keep,
         public ?FeedUrl $feedUrl,
         public ?ItemLink $itemLink,
+        public ?Topic $topic,
     ) {
     }
 }

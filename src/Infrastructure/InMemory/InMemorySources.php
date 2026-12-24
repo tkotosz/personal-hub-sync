@@ -9,6 +9,7 @@ use App\Application\ListSources\ReadModel\ListedSources;
 use App\Application\ListSources\ReadModel\SourcePage;
 use App\Domain\AnimeStore;
 use App\Domain\CinemaSchedule;
+use App\Domain\Edition\Topic;
 use App\Domain\FeedUrl;
 use App\Domain\FetchInterval;
 use App\Domain\Goodreads;
@@ -44,6 +45,7 @@ final class InMemorySources implements Sources, ListedSources
         FetchInterval $interval,
         KeepCount $keep,
         DateTimeImmutable $at,
+        Topic $topic = Topic::None,
     ): Source {
         $source = new Source(
             Uuid7::at($at),
@@ -56,6 +58,7 @@ final class InMemorySources implements Sources, ListedSources
             $itemLink,
             false,
             $at,
+            topic: $topic,
         );
         $this->sources[$source->id] = $source;
 

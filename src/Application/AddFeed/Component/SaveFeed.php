@@ -30,6 +30,7 @@ final readonly class SaveFeed
             $feed->interval,
             $feed->keep,
             $this->clock->now(),
+            $feed->topic,
         );
     }
 }

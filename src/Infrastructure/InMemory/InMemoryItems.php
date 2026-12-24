@@ -125,6 +125,15 @@ final class InMemoryItems implements Items, ListedItems
         return ($this->items[$id] ?? null)[1] ?? null;
     }
 
+    /** @return list<Item> every item kept from the source of this name, oldest first */
+    public function all(string $source): array
+    {
+        return array_values(array_filter(
+            array_column($this->items, 1),
+            static fn (Item $item): bool => $item->source->asString() === $source,
+        ));
+    }
+
     /** Every item kept from the source, forgotten (the source is gone). */
     public function forget(string $sourceId): void
     {

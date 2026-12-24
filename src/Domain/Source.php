@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
+use App\Domain\Edition\Topic;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -14,7 +15,8 @@ use DateTimeZone;
  * works after the source was added or its URL changed: that fetch only fills the store, so a new
  * source does not announce everything it holds. `state` is what its adapter remembers between
  * fetches (`imdb`: what the last change check saw); `fetchAsked` a fetch asked for, which the
- * schedule makes at its next look.
+ * schedule makes at its next look. `topic` is what a feed writes about: its place in the morning
+ * edition.
  */
 final readonly class Source
 {
@@ -36,6 +38,7 @@ final readonly class Source
         public SourceStatus $status = new SourceStatus(),
         public array $state = [],
         public bool $fetchAsked = false,
+        public Topic $topic = Topic::None,
     ) {
     }
 
@@ -76,6 +79,7 @@ final readonly class Source
         KeepCount $keep,
         ?FeedUrl $feedUrl,
         ItemLink $itemLink,
+        ?Topic $topic = null,
     ): self {
         $urlChanged = $feedUrl !== null && ($this->feedUrl === null || !$feedUrl->equals($this->feedUrl));
 
@@ -85,6 +89,7 @@ final readonly class Source
             keep: $keep,
             feedUrl: $feedUrl ?? $this->feedUrl,
             itemLink: $itemLink,
+            topic: $topic,
             announcing: $urlChanged ? false : $this->announcing,
         );
     }
@@ -134,6 +139,7 @@ final readonly class Source
         ?SourceStatus $status = null,
         ?array $state = null,
         ?bool $fetchAsked = null,
+        ?Topic $topic = null,
     ): self {
         return new self(
             $this->id,
@@ -149,6 +155,7 @@ final readonly class Source
             $status ?? $this->status,
             $state ?? $this->state,
             $fetchAsked ?? $this->fetchAsked,
+            $topic ?? $this->topic,
         );
     }
 }
