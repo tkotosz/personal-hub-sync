@@ -73,7 +73,12 @@ final class Api
         throw new ApiFailure('page-limit');
     }
 
-    /** @return list<non-empty-string> */
+    /**
+     * The channel's latest uploads by its public feed, which costs no API call. Empty when it gives nothing usable.
+     *
+     * @return list<non-empty-string>
+     * @throws FeedLimited
+     */
     public function feed(string $channel): array
     {
         try {
@@ -83,7 +88,7 @@ final class Api
             $status = $response->getStatusCode();
             if ($status === 429 || $status === 503) {
                 $wait = (int) ($response->getHeaders(false)['retry-after'][0] ?? 0);
-                throw new ApiFailure('rate-limited', max(3600, $wait));
+                throw new FeedLimited(max(3600, $wait));
             }
             if ($status !== 200) {
                 return [];

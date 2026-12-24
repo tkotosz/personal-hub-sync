@@ -117,7 +117,17 @@ final readonly class Subscriptions implements YouTube
                         unset($state["checked:$id"], $state["head:$id"], $state["pending:$id"], $state["audit:$id"]);
                     }
                     $head = (string) ($state["head:$id"] ?? '');
-                    $ids = $api->feed($id);
+                    $ids = [];
+                    // While YouTube refuses its feeds, the uploads playlist tells what is new: a head missing from
+                    // the feed is looked for there anyway.
+                    if (($state['feedsAgain'] ?? 0) <= $time) {
+                        try {
+                            $ids = $api->feed($id);
+                            unset($state['feedsAgain']);
+                        } catch (FeedLimited $limited) {
+                            $state['feedsAgain'] = $time + $limited->retry;
+                        }
+                    }
                     $audit = ($state["audit:$id"] ?? 0) <= $time - self::DAY;
                     $gap = $head !== '' && !in_array($head, $ids, true);
                     if ($audit || $gap || $head === '') {

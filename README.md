@@ -341,7 +341,9 @@ These are estimates to check against actual quota after authorization.
 The Atom feed supplies candidates. The uploads playlist supplies the initial window,
 daily cross-checks and catch-up to the previous video after a gap. Each video is verified
 against the channel with videos.list. Public uploads include Shorts regardless of length
-or title. Upcoming and active broadcasts wait for publication. Incomplete checks leave
+or title. When YouTube refuses the feeds (429 or 503), they are left alone for an hour or
+as long as it asks, and the playlists stand in for them, at three API calls a channel
+instead of one: no problem is shown while that works. Upcoming and active broadcasts wait for publication. Incomplete checks leave
 the last good channel checkpoint intact. New subscriptions seed quietly. Metadata edits
 retain the original first-seen time and never produce another event.
 

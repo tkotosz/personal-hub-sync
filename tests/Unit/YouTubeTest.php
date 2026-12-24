@@ -18,6 +18,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 use function Safe\json_encode;
+use function Safe\parse_url;
 
 final class YouTubeTest extends TestCase
 {
@@ -159,6 +160,73 @@ final class YouTubeTest extends TestCase
         $again = $adapter->uploads($this->source->remembering($batch->state ?? [])->askedToFetch());
         self::assertNotNull($again->partial);
         self::assertSame(1, $http->getRequestsCount());
+    }
+
+    public function testRefusedFeedsAreLeftAloneWhileThePlaylistsStandIn(): void
+    {
+        $now = $this->clock->now()->getTimestamp();
+        $source = $this->source->remembering([
+            'identity' => self::A, 'refreshed' => $now, 'interval' => 7200, 'count' => 2,
+            'sub:' . self::A => 'One', 'head:' . self::A => 'prior000001', 'checked:' . self::A => $now - 7200,
+            'audit:' . self::A => $now,
+            'sub:' . self::B => 'Two', 'head:' . self::B => 'prior000001', 'checked:' . self::B => $now - 7200,
+            'audit:' . self::B => $now,
+        ]);
+        $asked = [];
+        $feeds = 0;
+        $http = new MockHttpClient(function (string $method, string $url) use (&$asked, &$feeds): MockResponse {
+            $path = basename((string) parse_url($url, PHP_URL_PATH));
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $asked[] = $path;
+            $channel = is_string($query['id'] ?? null) ? $query['id'] : '';
+            return match (true) {
+                $path === 'videos.xml' => ++$feeds === 1
+                    ? new MockResponse('', ['http_code' => 429, 'response_headers' => ['Retry-After: 7200']])
+                    : new MockResponse(''),
+                $path === 'channels' && isset($query['mine']) => self::identity(),
+                $path === 'channels' => new MockResponse(json_encode(['items' => [[
+                    'id' => $channel, 'contentDetails' => ['relatedPlaylists' => ['uploads' => "list-$channel"]],
+                ]]])),
+                $path === 'playlistItems' => new MockResponse(json_encode(['items' => [['contentDetails' => [
+                    'videoId' => 'prior000001', 'videoPublishedAt' => '2026-12-01T07:00:00Z',
+                ]]]])),
+                default => new MockResponse(json_encode(['items' => [[
+                    'id' => 'prior000001', 'status' => ['privacyStatus' => 'private'], 'snippet' => [
+                        'channelId' => self::A, 'publishedAt' => '2026-12-01T07:00:00Z',
+                    ],
+                ]]])),
+            };
+        });
+        $adapter = $this->adapter($http);
+
+        $batch = $adapter->uploads($source);
+        self::assertNull($batch->partial);
+        self::assertSame(0, $batch->state['incomplete'] ?? null);
+        self::assertSame($now + 7200, $batch->state['feedsAgain'] ?? null);
+        self::assertArrayNotHasKey('backoff', $batch->state ?? []);
+        $expected = ['videos.xml' => 1, 'channels' => 3, 'playlistItems' => 2, 'videos' => 2];
+        self::assertSame($expected, self::counted($asked));
+
+        $asked = [];
+        $later = $source->remembering([...$batch->state ?? [], 'feedsAgain' => $now]);
+        $later = $later->remembering([...$later->state, 'due:' . self::A => $now, 'due:' . self::B => $now]);
+        $batch = $adapter->uploads($later);
+        self::assertNull($batch->partial);
+        self::assertArrayNotHasKey('feedsAgain', $batch->state ?? []);
+        self::assertSame(2, self::counted($asked)['videos.xml'] ?? 0);
+    }
+
+    /**
+     * @param list<string> $asked
+     * @return array<string, int>
+     */
+    private static function counted(array $asked): array
+    {
+        $counts = ['videos.xml' => 0, 'channels' => 0, 'playlistItems' => 0, 'videos' => 0];
+        foreach ($asked as $path) {
+            $counts[$path] = ($counts[$path] ?? 0) + 1;
+        }
+        return $counts;
     }
 
     public function testOnlyPublishedVideosIncludingCompletedReplays(): void
