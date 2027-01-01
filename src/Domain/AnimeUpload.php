@@ -9,12 +9,18 @@ use DateTimeImmutable;
 use function Safe\preg_match;
 
 /**
- * An episode or a movie put on nyaa, read from the upload's title. Only SubsPlease's in 1080p count, so that each
- * episode is there once; a batch of episodes (`(01-12)`) is none.
+ * An episode or a movie put on nyaa, read from the upload's title. Only those of the trusted groups in 1080p count:
+ * SubsPlease, which may shorten a name, and Erai-raws, which writes it as MyAnimeList does. A batch of episodes
+ * (`(01-12)`, `01 ~ 12`) is none.
  */
 final readonly class AnimeUpload
 {
-    private const string TITLE = '/^\[SubsPlease\] (?<name>.+?)(?: - (?<episode>\d+(?:\.\d+)?)(?:v\d+)?)? \(1080p\)/';
+    private const array TITLES = [
+        '/^\[SubsPlease\] (?<name>.+?)(?: - (?<episode>\d+(?:\.\d+)?)(?:v\d+)?)? \(1080p\)/',
+        // the language (`(JA)`) is there when an anime is uploaded in several
+        '/^\[Erai-raws\] (?<name>.+?)(?: - (?<episode>\d+(?:\.\d+)?)(?:v\d+)?(?: END)?)?(?: \([A-Z]{2}\))? \[1080p\b/',
+    ];
+    private const string BATCH = '/\[Batch\]|\d ~ \d/';
 
     /**
      * @param string $name the anime's name as the upload has it
@@ -32,12 +38,19 @@ final readonly class AnimeUpload
     /** The upload, or null when the title is none of an episode or a movie the hub looks at. */
     public static function from(string $title, ?string $url, DateTimeImmutable $at): ?self
     {
-        if (preg_match(self::TITLE, $title, $found) !== 1 || str_contains($title, '[Batch]')) {
+        if (preg_match(self::BATCH, $title) === 1) {
             return null;
         }
-        $episode = $found['episode'] ?? '';
+        foreach (self::TITLES as $pattern) {
+            if (preg_match($pattern, $title, $found) === 1) {
+                $episode = $found['episode'] ?? '';
+                $number = $episode === '' ? null : self::number($episode);
 
-        return new self($title, $found['name'] ?? '', $episode === '' ? null : self::number($episode), $url, $at);
+                return new self($title, $found['name'] ?? '', $number, $url, $at);
+            }
+        }
+
+        return null;
     }
 
     /** `07` and `7` are the same episode. */

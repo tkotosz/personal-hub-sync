@@ -73,6 +73,15 @@ final class AnimeTest extends TestCase
         yield 'a movie' => ['[SubsPlease] Hoshi Movie 2 - Minato (1080p) [A1].mkv', 'Hoshi Movie 2 - Minato', null];
         yield 'a batch' => ['[SubsPlease] Hoshi no Minato (01-12) (1080p) [Batch]', null, null];
         yield 'smaller' => ['[SubsPlease] Hoshi no Minato - 07 (720p) [A1B2C3D4].mkv', null, null];
+        $erai = '[Erai-raws] Hoshi no Minato';
+        $web = '[1080p CR WEB-DL AVC AAC][MultiSub][A1B2C3D4]';
+        yield 'of Erai-raws' => ["$erai - 07 $web", 'Hoshi no Minato', '7'];
+        yield 'of Erai-raws, corrected' => ["$erai - 07v2 (CA) $web", 'Hoshi no Minato', '7'];
+        yield 'of Erai-raws, in a language' => ["$erai - 07 (JA) $web", 'Hoshi no Minato', '7'];
+        yield 'of Erai-raws, the last' => ["$erai - 12 END $web", 'Hoshi no Minato', '12'];
+        yield 'of Erai-raws, a movie' => ["$erai $web", 'Hoshi no Minato', null];
+        yield 'of Erai-raws, a batch' => ["$erai - 01 ~ 12 $web", null, null];
+        yield 'of Erai-raws, smaller' => ["$erai - 07 [720p CR WEB-DL AVC AAC][MultiSub][A1B2C3D4]", null, null];
         yield 'of others' => ['[Others] Hoshi no Minato - 07 (1080p) [A1B2C3D4].mkv', null, null];
     }
 
