@@ -389,8 +389,9 @@ source `myanimelist` keeps, and each release of one of the owner's anime is an i
 
 - **Watching:** every episode past those watched already.
 - **Plan to watch:** the first upload only.
-- **Uploads that count:** SubsPlease's in 1080p; no batches. An episode is one item (`63367:12`), so a corrected
-  upload (`v2`) is not told again.
+- **Uploads that count:** SubsPlease's and Erai-raws' in 1080p; no batches. SubsPlease may shorten a name, Erai-raws
+  writes the full title. An episode is one item (`63367:12`), so a corrected upload (`v2`) or the other group's is not
+  told again.
 
     {"source":"anime","title":"Harbor Stars, episode 10","url":"https://nyaa.si/view/1",
      "fields":{"malId":["7"],"anime":["Harbor Stars"],"originalTitle":["Hoshi no Minato"],"format":["tv"],
